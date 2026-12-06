@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Balthazar Basso" category="Solo" author="Matthew Tyas" comment="A deep solo bass.">
+  <PARAM id="alloc" value="3"/>
+  <PARAM id="reverbLevel" value="7"/>
+  <PARAM id="a1_on" value="1"/>
+  <PARAM id="a2_on" value="0"/>
+  <PARAM id="a3_on" value="0"/>
+  <PARAM id="a4_on" value="0"/>
+  <PARAM id="a1_pan" value="0"/>
+  <TEXT lyrics="Oh - - - ho - ly night"/>
+</TuneTheAngelsPreset>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Tune the Angels (game)" category="Fun" author="Matthew Tyas" comment="The web app experience: tune broken angels until the harmony locks and miracles happen.">
+  <PARAM id="experience" value="0"/>
+  <PARAM id="bloom" value="1"/>
+  <PARAM id="growth" value="1"/>
+  <PARAM id="harmonyFx" value="1"/>
+  <PARAM id="reverbLevel" value="2"/>
+  <PARAM id="a1_vowel" value="0.07"/>
+  <PARAM id="a2_vowel" value="0.96"/>
+  <PARAM id="a3_vowel" value="0.09"/>
+  <PARAM id="a4_vowel" value="0.97"/>
+  <PARAM id="a1_breath" value="0.14"/>
+  <PARAM id="a2_breath" value="0.18"/>
+  <PARAM id="a3_breath" value="0.95"/>
+  <PARAM id="a4_breath" value="0.15"/>
+  <PARAM id="a1_purity" value="0.16"/>
+  <PARAM id="a2_purity" value="0.22"/>
+  <PARAM id="a3_purity" value="0.93"/>
+  <PARAM id="a4_purity" value="0.19"/>
+  <PARAM id="a1_grace" value="0.14"/>
+  <PARAM id="a2_grace" value="0.2"/>
+  <PARAM id="a3_grace" value="0.17"/>
+  <PARAM id="a4_grace" value="0.12"/>
+</TuneTheAngelsPreset>

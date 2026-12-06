@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Chapel Close-up" category="Choir" author="Matthew Tyas" comment="Small chapel, dry and intimate.">
+  <PARAM id="reverbLevel" value="1"/>
+  <PARAM id="reverbMix" value="0.7"/>
+  <PARAM id="shimmer" value="0.3"/>
+  <PARAM id="ensemble" value="0.04"/>
+  <TEXT lyrics="Ky-ri-e e-le-i-son&#10;Chris-te e-le-i-son"/>
+</TuneTheAngelsPreset>

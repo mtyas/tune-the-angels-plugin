@@ -1,0 +1,19 @@
+{
+  "name": "tune-the-angels-stage",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "The 3D performance stage embedded in the Tune the Angels plugin (from the web app's three.js scene).",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.175.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0"
+  }
+}

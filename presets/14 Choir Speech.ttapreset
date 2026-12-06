@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Choir Speech" category="Speech" author="Matthew Tyas" comment="All angels speak together, low and slow.">
+  <PARAM id="mode" value="2"/>
+  <PARAM id="alloc" value="5"/>
+  <PARAM id="speechRate" value="0.8"/>
+  <PARAM id="reverbLevel" value="6"/>
+  <PARAM id="a1_detune" value="-5"/>
+  <PARAM id="a2_detune" value="-2"/>
+  <PARAM id="a3_detune" value="2"/>
+  <PARAM id="a4_detune" value="5"/>
+  <TEXT speech="Hark! The herald angels sing&#10;Glory to the newborn King&#10;Peace on earth and mercy mild&#10;God and sinners reconciled"/>
+</TuneTheAngelsPreset>

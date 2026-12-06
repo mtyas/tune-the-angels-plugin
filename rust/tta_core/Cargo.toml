@@ -1,0 +1,22 @@
+[package]
+name = "tta_core"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Tune the Angels: C ABI over the CHIMERA vocal engine for the JUCE plugin"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+chimera = { git = "https://github.com/jamesondh/chimera-vocal-synth", rev = "30f0e9377bfe58ef5c90a3efe5e08bbfd3eb04ef" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+debug = false

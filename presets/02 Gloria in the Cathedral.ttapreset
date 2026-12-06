@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Gloria in the Cathedral" category="Choir" author="Matthew Tyas" comment="Big stone hall, slow glides, per-chord lyrics.">
+  <PARAM id="reverbLevel" value="9"/>
+  <PARAM id="reverbMix" value="1.25"/>
+  <PARAM id="glide" value="180"/>
+  <PARAM id="vibrato" value="40"/>
+  <TEXT lyrics="Glo - - - ri-a in ex-cel-sis De - o&#10;Glo-ry to God in the high-est&#10;Peace on earth, good will to all"/>
+</TuneTheAngelsPreset>

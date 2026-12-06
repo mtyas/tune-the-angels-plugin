@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Heavenly Drone" category="Pad" author="Matthew Tyas" comment="Infinite cathedral, glacial glides, sustain-friendly.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="reverbLevel" value="12"/>
+  <PARAM id="reverbMix" value="1.6"/>
+  <PARAM id="shimmer" value="1.8"/>
+  <PARAM id="glide" value="800"/>
+  <PARAM id="vibrato" value="15"/>
+</TuneTheAngelsPreset>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Ooh Pad" category="Pad" author="Matthew Tyas" comment="Dark round vowels, wide and soft.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="reverbLevel" value="8"/>
+  <PARAM id="width" value="1.35"/>
+  <PARAM id="silk" value="-6"/>
+  <PARAM id="ensemble" value="0.14"/>
+  <PARAM id="a1_vowel" value="0.08"/>
+  <PARAM id="a2_vowel" value="0.1"/>
+  <PARAM id="a3_vowel" value="0.1"/>
+  <PARAM id="a4_vowel" value="0.12"/>
+</TuneTheAngelsPreset>

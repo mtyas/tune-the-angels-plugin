@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Festive Miracles" category="Fun" author="Matthew Tyas" comment="Fun mode with the festive backing band following your host tempo.">
+  <PARAM id="experience" value="0"/>
+  <PARAM id="backing" value="1"/>
+  <PARAM id="reverbLevel" value="6"/>
+</TuneTheAngelsPreset>

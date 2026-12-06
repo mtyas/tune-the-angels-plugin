@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Herald Speaks" category="Speech" author="Matthew Tyas" comment="Speak mode: each key speaks the next line of text, angels in turn.">
+  <PARAM id="mode" value="2"/>
+  <PARAM id="alloc" value="2"/>
+  <PARAM id="speechRate" value="1"/>
+  <PARAM id="reverbLevel" value="3"/>
+  <TEXT speech="Hark! The herald angels sing&#10;Glory to the newborn King&#10;Peace on earth and mercy mild&#10;God and sinners reconciled"/>
+</TuneTheAngelsPreset>

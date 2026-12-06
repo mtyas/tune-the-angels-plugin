@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Monks" category="Experimental" author="Matthew Tyas" comment="All-male, an octave down, Gregorian stone.">
+  <PARAM id="alloc" value="1"/>
+  <PARAM id="reverbLevel" value="11"/>
+  <PARAM id="vibrato" value="8"/>
+  <PARAM id="a1_female" value="0"/>
+  <PARAM id="a2_female" value="0"/>
+  <PARAM id="a3_female" value="0"/>
+  <PARAM id="a4_female" value="0"/>
+  <PARAM id="a1_child" value="0"/>
+  <PARAM id="a2_child" value="0"/>
+  <PARAM id="a3_child" value="0"/>
+  <PARAM id="a4_child" value="0"/>
+  <PARAM id="a1_octave" value="0"/>
+  <PARAM id="a2_octave" value="-1"/>
+  <PARAM id="a3_octave" value="-1"/>
+  <PARAM id="a4_octave" value="-1"/>
+  <TEXT lyrics="Ky-ri-e e-le-i-son&#10;Chris-te e-le-i-son"/>
+</TuneTheAngelsPreset>

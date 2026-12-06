@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Ahh Pad" category="Pad" author="Matthew Tyas" comment="Vowel mode: sustained ahh, long reverb and shimmer.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="reverbLevel" value="10"/>
+  <PARAM id="reverbMix" value="1.4"/>
+  <PARAM id="shimmer" value="1.6"/>
+  <PARAM id="ensemble" value="0.18"/>
+  <PARAM id="glide" value="300"/>
+  <PARAM id="a1_vowel" value="0.5"/>
+  <PARAM id="a2_vowel" value="0.5"/>
+  <PARAM id="a3_vowel" value="0.5"/>
+  <PARAM id="a4_vowel" value="0.5"/>
+</TuneTheAngelsPreset>

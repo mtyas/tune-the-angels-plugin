@@ -1,0 +1,246 @@
+# Tune the Angels — User Manual
+
+- [Getting started](#getting-started)
+- [The window](#the-window)
+- [Stage](#stage-page)
+- [Angels](#angels-page)
+- [Lyrics & Speech](#lyrics--speech-page)
+- [Play & MIDI](#play--midi-page)
+- [Effects](#effects-page)
+- [Fun vs Professional](#fun-vs-professional)
+- [Presets](#presets)
+- [MIDI implementation](#midi-implementation)
+- [Outputs and routing](#outputs-and-routing)
+- [Performance tips](#performance-tips)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Getting started
+
+1. Load **Tune the Angels** on an instrument track (VST3 or CLAP), or start the Standalone app.
+2. Play a chord. The four angels share out your notes: the lowest goes to **Balthazar** (bass), then **Gabriel** (tenor), **Cassiel** (alto) and **Seraphina** (soprano).
+3. Each chord sings the next syllable of the lyrics. To change the words, open **Lyrics & Speech**.
+4. Use the mod wheel for vibrato and aftertouch for air and brightness. The sustain pedal holds the choir.
+
+The voices are physical models of a human voice: lungs, vocal folds and a vocal tract. They are not samples. They respond to tuning the way a real singer does: push one too far and it gets breathy, nasal or hoarse.
+
+## The window
+
+| Area | What it does |
+|---|---|
+| **Header** | Preset name with ◀ ▶ (previous / next), ★ favourite, **Save**, **…** menu (Init, browse, rescan, open folder, copy A→B, panic). **A / B** compare slots. **Undo / Redo**. **Fun / Pro** switch. CPU meter. |
+| **Tabs** | Stage, Angels, Lyrics & Speech, Play & MIDI, Effects, About. |
+| **Keyboard** | Played notes light up in the colour of the angel singing them. The lyric keyswitch zone is marked. You can click the keys to play. |
+
+The window can be resized from the bottom-right corner. Its size, the current page and the stage view are all saved with your project.
+
+**Right-click any control** for its menu: MIDI learn, forget the mapping, reset to default, or type in a value.
+**Ctrl+Z / Ctrl+Y** (⌘Z / ⌘⇧Z on macOS) undo and redo.
+
+## Stage page
+
+The web app's 3D cathedral, with the four angels alive on it. They open their mouths on the vowels they are singing, glow with their vocal health and celebrate when a harmony locks in Fun mode.
+
+- **Click an angel** to select it. The side panel then shows its vowel, breath, purity, grace and volume, its health meters, and the chord currently detected.
+- **Whole choir**: frames all four angels; when off, the camera follows the selected angel.
+- **X-ray**: shows the vocal tract inside the selected angel.
+- **Overlay**: shows or hides the lyric and harmony display.
+- **3D**: switches between the 3D stage and a light 2D view.
+- **Quality**: the rendering quality of the 3D stage.
+- **Mode**: choose Sing, Vowel or Speak.
+
+If the system cannot show a web view (for example when WebView2 or webkit2gtk is missing), the 2D stage is used automatically.
+
+## Angels page
+
+Each card controls one angel:
+
+| Control | Meaning |
+|---|---|
+| **On / M / S** | Enable the angel, mute, solo. A disabled angel takes no notes, so the allocation skips it. |
+| **Vowel** | Oo → Oh → Ah → Eh → Ee. At the extremes, the sound pinches into a nasal whine or a grimace. |
+| **Breath** | Lung pressure. Too little gasps; too much is over-blown. |
+| **Purity** | How cleanly the vocal folds close. Low gives a raspy, fry-like voice; high gives a pinched throat. |
+| **Grace** | Steadiness. Low grace wobbles like a tipsy caroller. |
+| **Health meters** | How healthy each of those four aspects currently sounds. Green is good. |
+| **Tract view** | A live picture of the vocal tract shape. |
+| **Volume, Pan, Detune** | Mix level, stereo position, and detune in cents (±100). |
+| **Octave** | Sing ±2 octaves from the played note. |
+| **Femininity, Youth** | Body: the size and shape of the vocal tract. Changing these rebuilds the voice, which takes about 0.1 s and does not click. |
+| **Range low / high** | The angel's comfortable range. It is used by Tessitura, Key split and Range fold. |
+| **MIDI channel** | Used by the *MIDI channel* allocation (0 = omni). |
+| **…** | Heavenly (factory tuning) · Broken (the web app's starting puzzle) · Scramble · Copy this tuning to every angel · Select on stage. |
+
+## Lyrics & Speech page
+
+### Sung lyrics
+- Split words into syllables with hyphens: `Glo-ri-a in ex-cel-sis`.
+- A lone `-`, `_` or `~` holds the previous vowel over extra notes (a melisma): `Glo - - - ri-a`.
+- `/ipa/` writes exact sounds, for example `/ɡloːri.a/`.
+- Each **line** is a phrase. The keyswitches and the *Prev/Next line* buttons jump between lines.
+- **Language**: *Auto* detects the language. English uses the CMU Pronouncing Dictionary, which loads in the background on first use. French, Turkish and Finnish use their own letter-to-sound rules.
+
+The chips under the editor show every syllable. The current one glows, and you can **click a chip to jump there**.
+
+**Lyric advance**:
+- **Per chord**: notes started within the *chord window* share one syllable. This is the natural choir behaviour.
+- **Per note**: every new note sings the next syllable.
+- **Per angel**: each angel walks through the lyrics on its own, which gives counterpoint and canons.
+
+### Spoken text (Speak mode)
+Each line is one utterance. Each key press speaks the next line on the angel that receives the note. The pitch of the key sets the speaking pitch. **Speech rate** goes from 0.5× to 2×.
+
+### Lyric keyswitches
+When **Lyric keyswitches** is on, 12 keys starting at the **Keyswitch base** (C1 by default) don't sing. Instead they control the lyric cursor:
+
+| Key | Action |
+|---|---|
+| base + 0 | Restart from the first syllable |
+| base + 1 | Previous line |
+| base + 2 | Next line |
+| base + 3 | Previous syllable |
+| base + 4 | Repeat the current syllable |
+| base + 5 … base + 11 | Jump to line 1 … 7 |
+
+## Play & MIDI page
+
+### Voice allocation
+| Mode | Behaviour |
+|---|---|
+| **Choir order** | The held notes are sorted, so the lowest always sings on Angel 1, the next on Angel 2, and so on. Adding a lower note re-voices the choir smoothly, the way real singers share out a chord. With more keys than angels, the outer voices and the newest note win. |
+| **Choir spread** | Like choir order, but the outer voices are pinned: two notes go to bass and soprano, three to bass, alto and soprano. |
+| **Round robin** | Each new note goes to the next angel: 1, 2, 3, 4, 1… |
+| **Sequential** | Each new note goes to the first free angel, starting from Angel 1. |
+| **Tessitura** | Each note goes to the free angel whose range suits it best. |
+| **Unison** | Every enabled angel sings the last note, for a huge monophonic lead. Use Detune for width. |
+| **MIDI channel** | Each angel listens on its own channel, set on the Angels page. Good for driving four tracks or an MPE-style controller. |
+| **Key split** | Each angel answers only the keys inside its own low/high range. |
+| **Random** | A random free angel takes each note. |
+
+**When every angel is busy** (stealing): Oldest, Newest, Lowest, Highest, Closest pitch, or None (the new note is ignored). When you release a note, an angel that was stolen goes back to a key you are still holding (note memory).
+
+- **Legato**: a new note while an angel is still singing slurs to the new pitch instead of re-attacking.
+- **Glide**: the portamento time used for legato and re-voicing.
+- **Chord window**: notes struck within this time count as one chord. They share a syllable and re-voice without sliding.
+- **Fold notes into range**: notes outside an angel's range are moved by octaves until they fit.
+
+### Expression
+- **Bend range**: 0–24 semitones.
+- **Sung vibrato**: the natural vibrato depth.
+- **Mod wheel vib.**: the extra vibrato the mod wheel adds.
+- **Pressure/breath**: how much channel or poly aftertouch and CC2 push more air and brightness.
+- **Velocity sens.**: 0 means every note sounds the same. At 100%, velocity shapes both the effort and the loudness.
+
+### Tuning and engine
+- **Transpose**, **Fine tune**, **A4**: global tuning (A4 from 415 to 466 Hz, for baroque or modern pitch).
+- **Brilliance**: smooths the voice's top end. The web app used 3770 Hz.
+- **Voice quality**:
+  - *Classic* renders the voices at 30.5 kHz, exactly like the web app, and is the cheapest.
+  - *High* renders at the host's sample rate.
+- **Multicore rendering**: renders the four angels in parallel. Leave it on unless your host already spreads plugins across cores and you see dropouts.
+
+### MIDI learn
+1. Right-click a control and choose **MIDI learn**.
+2. Move a knob or fader on your controller. The mapping appears in the list on this page.
+
+Click **forget** on a row to remove a mapping, or **Forget all** to remove them all. Learned controllers are consumed: they don't also reach the choir as expression. Mappings are saved with the project.
+
+## Effects page
+
+### Cathedral
+- **Cathedral** chooses one of 13 spaces: Snowy Clearing, Wooden Nativity Chapel, Village Parish Church, Ancient Stone Abbey, Gothic Cathedral, Crystal Ice Basilica, Sanctuary of Northern Lights, Firmament of Stars, and Infinite Celestial Choir (with four even larger "+" stages).
+  - Each is a convolution impulse response generated exactly like the web app's.
+- **Reverb amount** sets the wet level.
+- **Shimmer** adds a bright, airy tail.
+- **Ensemble** is a gentle chorus that makes four voices sound like more.
+
+### Mix and master
+- **Warmth**: a low shelf at 180 Hz.
+- **Silk**: a high shelf at 4.4 kHz.
+- **Stereo width**.
+- **Master**: the output volume.
+- **Glue compressor**: gentle bus compression (−14 dB threshold, 2.4:1, with automatic makeup gain).
+- **Safety limiter**: a −1.5 dB ceiling.
+
+### Harmony game
+These controls are used in **Fun** mode only; see below. The grid shows the 12 harmonies, and those you have discovered are lit. **Forget discoveries** resets the grid.
+
+## Fun vs Professional
+
+Use the **Fun / Pro** switch in the header, or the **Experience** setting on the Effects page.
+
+**Professional** is the default. Nothing that depends on the detected harmony touches the audio, so the choir is a plain, predictable instrument. The harmony is still analysed and shown on the stage for information.
+
+**Fun** is the original web app's game. Each part can be switched off on its own:
+
+| Switch | What it does |
+|---|---|
+| **Reverb blooms as a harmony nears** | The cathedral swells as the choir approaches a pure, healthy chord. |
+| **Cathedral grows with each new harmony** | The first time you lock each of the 12 harmonies, the *Cathedral* setting goes up one step. This writes the parameter, so it is undoable and shows in your host's automation. |
+| **Miracle sounds on a locked harmony** | Celesta, harp, bells, organ, glockenspiel or sleigh bells ring out when a harmony locks. The angels celebrate on stage. |
+| **Festive backing band** | Bass, pad and chimes join in while you hold a locked harmony, in time with the host tempo when the transport is playing. |
+
+**Miracle volume** and **Backing volume** set the levels of these sounds.
+
+A harmony is "locked" when every singing angel is within a few cents of a recognised chord and all of them are vocally healthy. The 12 recognised harmonies are:
+- major, minor, major 7th, dominant 7th, minor 7th
+- diminished, half-diminished, augmented
+- sus4, major 6th
+- tritone, open fifth
+
+## Presets
+
+The **preset name** in the header opens the browser, where you can:
+- search, filter by category, or show favourites only
+- double-click a preset to load it
+- import or export `.ttapreset` files
+- open the user preset folder
+
+User presets are saved to `Documents/Tune the Angels/Presets`. A preset stores every parameter and the lyrics, speech text and language. It does not store your MIDI learn mappings or the window layout, which belong to the project.
+
+- **A / B**: click **A** or **B** to switch between two complete sounds. Use *Copy A to B* in the **…** menu.
+- **Init** returns every setting and text to the defaults.
+- Every preset load can be undone.
+- MIDI **program change** 0–20 loads the factory presets in order.
+
+## MIDI implementation
+
+| Message | Effect |
+|---|---|
+| Note on / off | Sing, speak or keyswitch. Velocity shapes effort and loudness. |
+| Pitch bend | ± bend range, per channel. |
+| CC1 mod wheel | Extra vibrato. |
+| CC2 breath | More air and brightness (scaled by Pressure/breath). |
+| CC11 expression | Volume, per channel. |
+| CC64 sustain | Holds notes; the angels keep singing. |
+| CC67 soft pedal | A softer, breathier choir. |
+| CC120 all sound off | Silences everything at once. |
+| CC121 reset controllers | Resets bend, mod, pressure, breath and expression. |
+| CC123 all notes off | Releases every note. |
+| Channel pressure / poly aftertouch | More air and brightness. |
+| Program change | Loads factory preset *n*. |
+| Any CC | Can be MIDI-learned to any parameter. |
+
+All parameters can also be automated from the host.
+
+## Outputs and routing
+
+The plugin has one main stereo output and **four optional stereo direct outputs**, one per angel. Enable them in your host's output or bus configuration. An angel routed to its direct output leaves the main mix, so you can process each voice separately. The cathedral reverb and master bus stay on the main output.
+
+## Performance tips
+
+- **Classic** quality and **Multicore** on are the lightest settings.
+- Silent angels go to sleep and cost almost nothing.
+- Hide the 3D stage, or switch it to 2D, on slow graphics hardware. The audio does not depend on it.
+- The reverb tail is up to about 14 s, and the plugin reports this to the host so that bounces are not cut short.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| English lyrics sound spelled out letter by letter for a few seconds after loading | The pronouncing dictionary is still loading in the background. It finishes within a second or two. |
+| The 3D stage is blank | Install the Microsoft Edge WebView2 Runtime (Windows) or `libwebkit2gtk-4.1` (Linux), or use the **3D** button to switch to 2D. |
+| Notes are ignored | Check the allocation mode. In MIDI channel mode, each angel listens only on its own channel; in Key split mode, only inside its range. Also check that keyswitches are not covering the notes you play. |
+| The cathedral keeps getting bigger | You are in **Fun** mode with growth on. Switch to **Pro**, or turn growth off. |
+| Clicks when moving Femininity or Youth quickly | The voice body is rebuilt in the background and cross-faded. Automate these gently, or use separate presets. |

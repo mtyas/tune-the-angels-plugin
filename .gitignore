@@ -1,0 +1,11 @@
+build/
+build-*/
+cmake-build-*/
+rust/tta_core/target/
+stage/node_modules/
+stage/dist/
+.vs/
+.vscode/
+.idea/
+*.user
+.DS_Store

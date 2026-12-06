@@ -1,0 +1,1113 @@
+#include "ChoirEngine.h"
+
+namespace tta
+{
+namespace
+{
+    constexpr float kVoiceBoost[kAngels] = { 0.36f, 0.32f, 0.30f, 0.28f };
+    constexpr double kHpHz[kAngels] = { 55, 75, 110, 145 };
+    constexpr double kBodyHz[kAngels] = { 210, 245, 290, 340 };
+    constexpr double kLpHz[kAngels] = { 4200, 4700, 5200, 5600 };
+    constexpr double kClassicRate = 30500.0;
+    constexpr double kDefaultDrive = 0.75;
+
+    float val (const std::atomic<float>* a) noexcept { return a->load (std::memory_order_relaxed); }
+    bool on (const std::atomic<float>* a) noexcept { return a->load (std::memory_order_relaxed) >= 0.5f; }
+    int ival (const std::atomic<float>* a) noexcept { return (int) std::lround (a->load (std::memory_order_relaxed)); }
+
+    int helperThreads()
+    {
+        const auto hw = (int) std::thread::hardware_concurrency();
+        return clampv (hw - 1, 0, kAngels - 1);
+    }
+} // namespace
+
+ChoirEngine::ChoirEngine (juce::AudioProcessorValueTreeState& s) : apvts (s), p (s), pool (helperThreads())
+{
+    Dictionary::retain();
+    chanExpr.fill (1.0f);
+    for (int a = 0; a < kAngels; ++a)
+    {
+        msFemale[(size_t) a] = pendingFemale[(size_t) a] = val (p.angels[(size_t) a].female);
+        msChild[(size_t) a] = pendingChild[(size_t) a] = val (p.angels[(size_t) a].child);
+    }
+}
+
+ChoirEngine::~ChoirEngine()
+{
+    // audio has stopped: whatever is in flight can be freed here
+    Command c;
+    while (commands.pop (c))
+        pendingCommands.push_back (c);
+    for (auto& pc : pendingCommands)
+    {
+        switch (pc.type)
+        {
+            case Command::Lyrics: delete static_cast<LyricsPack*> (pc.ptr); break;
+            case Command::Speech: delete static_cast<SpeechPack*> (pc.ptr); break;
+            case Command::Voice: tta_voice_free (static_cast<TtaVoice*> (pc.ptr)); break;
+            case Command::Angels: delete static_cast<AngelSet*> (pc.ptr); break;
+            default: break;
+        }
+    }
+    Garbage g;
+    while (garbage.pop (g))
+        freeGarbage (g);
+    delete angels;
+    delete lyrics;
+    delete speech;
+    Dictionary::release();
+}
+
+// ====================================================================== message thread
+
+std::unique_ptr<ChoirEngine::AngelSet> ChoirEngine::makeAngelSet (double hostRate, int quality)
+{
+    auto set = std::make_unique<AngelSet>();
+    set->hostRate = hostRate;
+    set->internalRate = quality == 1 ? hostRate : kClassicRate;
+    set->generation = ++msGeneration;
+    for (int a = 0; a < kAngels; ++a)
+    {
+        const float f = val (p.angels[(size_t) a].female), c = val (p.angels[(size_t) a].child);
+        msFemale[(size_t) a] = pendingFemale[(size_t) a] = f;
+        msChild[(size_t) a] = pendingChild[(size_t) a] = c;
+        set->a[(size_t) a] = tta_angel_new (a, hostRate, set->internalRate, f, c);
+    }
+    msInternalRate = set->internalRate;
+    return set;
+}
+
+void ChoirEngine::send (const Command& c)
+{
+    flushPending();
+    if (! pendingCommands.empty() || ! commands.push (c))
+        pendingCommands.push_back (c);
+}
+
+void ChoirEngine::flushPending()
+{
+    size_t i = 0;
+    for (; i < pendingCommands.size(); ++i)
+        if (! commands.push (pendingCommands[i]))
+            break;
+    pendingCommands.erase (pendingCommands.begin(), pendingCommands.begin() + (std::ptrdiff_t) i);
+}
+
+void ChoirEngine::freeGarbage (const Garbage& g)
+{
+    switch (g.type)
+    {
+        case Garbage::Lyrics: delete static_cast<LyricsPack*> (g.ptr); break;
+        case Garbage::Speech: delete static_cast<SpeechPack*> (g.ptr); break;
+        case Garbage::Voice: tta_voice_free (static_cast<TtaVoice*> (g.ptr)); break;
+        case Garbage::Angels: delete static_cast<AngelSet*> (g.ptr); break;
+    }
+}
+
+void ChoirEngine::rebuildLyrics()
+{
+    auto pack = buildLyrics (msLyricsText, msLang, &syllableView);
+    lyricsBuiltWithDict = Dictionary::ready();
+    lastTextError = pack->lyrics == nullptr ? juce::String ("These lyrics could not be read.") : juce::String();
+    Command c;
+    c.type = Command::Lyrics;
+    c.ptr = pack.release();
+    c.generation = ++msLyricsGeneration;
+    send (c);
+}
+
+void ChoirEngine::rebuildSpeech()
+{
+    auto pack = buildSpeech (msSpeechText, msLang, msSpeechRate, msFemale, msChild);
+    Command c;
+    c.type = Command::Speech;
+    c.ptr = pack.release();
+    send (c);
+}
+
+void ChoirEngine::setTexts (const juce::String& lyricsText, const juce::String& speechText, int lang)
+{
+    const bool langChanged = lang != msLang;
+    msLang = lang;
+    if (langChanged || lyricsText != msLyricsText || msLyricsGeneration == 0)
+    {
+        msLyricsText = lyricsText;
+        rebuildLyrics();
+    }
+    if (langChanged || speechText != msSpeechText)
+    {
+        msSpeechText = speechText;
+        rebuildSpeech();
+    }
+}
+
+void ChoirEngine::cursorCommand (int op, int value)
+{
+    Command c;
+    c.type = Command::Cursor;
+    c.op = op;
+    c.value = value;
+    send (c);
+}
+
+void ChoirEngine::panic()
+{
+    Command c;
+    c.type = Command::Panic;
+    send (c);
+}
+
+void ChoirEngine::messageTick()
+{
+    Garbage g;
+    while (garbage.pop (g))
+        freeGarbage (g);
+    flushPending();
+
+    if (msHostRate <= 0)
+        return;
+
+    // quality switch: a new set of angels at the new internal rate
+    const int q = ival (p.quality);
+    if (q != msQuality)
+    {
+        msQuality = q;
+        Command c;
+        c.type = Command::Angels;
+        c.ptr = makeAngelSet (msHostRate, q).release();
+        send (c);
+        rebuildSpeech();
+        return;
+    }
+
+    // body (femininity / youth) changes: prepare a new vocal tract and hot-swap it
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    bool speechDirty = false;
+    for (int a = 0; a < kAngels; ++a)
+    {
+        const float f = val (p.angels[(size_t) a].female), c = val (p.angels[(size_t) a].child);
+        if (std::abs (f - msFemale[(size_t) a]) < 1e-4f && std::abs (c - msChild[(size_t) a]) < 1e-4f)
+            continue;
+        if (f != pendingFemale[(size_t) a] || c != pendingChild[(size_t) a])
+        {
+            pendingFemale[(size_t) a] = f;
+            pendingChild[(size_t) a] = c;
+            bodyChangedAt[(size_t) a] = now;
+            continue;
+        }
+        if (now - bodyChangedAt[(size_t) a] < 0.12)
+            continue;
+        if (auto* v = tta_voice_prepare (msInternalRate, f, c))
+        {
+            Command cmd;
+            cmd.type = Command::Voice;
+            cmd.ptr = v;
+            cmd.angel = a;
+            cmd.generation = msGeneration;
+            cmd.female = f;
+            cmd.child = c;
+            send (cmd);
+        }
+        msFemale[(size_t) a] = f;
+        msChild[(size_t) a] = c;
+        speechDirty = true;
+    }
+
+    const float rate = val (p.speechRate);
+    if (std::abs (rate - msSpeechRate) > 1e-3f)
+    {
+        msSpeechRate = rate;
+        speechDirty = true;
+    }
+
+    if (! lyricsBuiltWithDict && Dictionary::ready() && msLyricsGeneration > 0)
+    {
+        rebuildLyrics();
+        speechDirty = true;
+    }
+    if (speechDirty)
+        rebuildSpeech();
+}
+
+// ====================================================================== audio side
+
+void ChoirEngine::prepare (double sampleRate, int block)
+{
+    // called with the audio stopped: the consumer side may be driven from here
+    sr = sampleRate;
+    maxBlock = std::max (32, block);
+
+    Command c;
+    while (commands.pop (c))
+        pendingCommands.push_back (c);
+
+    delete angels;
+    angels = nullptr;
+    msHostRate = sr;
+    msQuality = ival (p.quality);
+    auto set = makeAngelSet (sr, msQuality);
+    angels = set.release();
+
+    // re-queue texts/cursor (the stale angel sets and voices can go)
+    std::vector<Command> keep;
+    for (auto& pc : pendingCommands)
+    {
+        if (pc.type == Command::Angels)
+            delete static_cast<AngelSet*> (pc.ptr);
+        else if (pc.type == Command::Voice)
+            tta_voice_free (static_cast<TtaVoice*> (pc.ptr));
+        else
+            keep.push_back (pc);
+    }
+    pendingCommands = std::move (keep);
+    flushPending();
+    drainCommands();
+
+    for (int a = 0; a < kAngels; ++a)
+    {
+        auto& r = rt[(size_t) a];
+        r.buf.assign ((size_t) maxBlock, 0.0f);
+        r.hp.set (Biquad::Type::Highpass, sr, kHpHz[a], 1.0);
+        r.body.set (Biquad::Type::Peaking, sr, kBodyHz[a], 0.8, 1.8);
+        r.deHarsh.set (Biquad::Type::Peaking, sr, 3400, 1.25, -3.4);
+        r.lp.set (Biquad::Type::Lowpass, sr, kLpHz[a], 0.56);
+        for (auto* b : { &r.hp, &r.body, &r.deHarsh, &r.lp })
+            b->reset();
+        r.gain.prepare (sr, 0.03);
+        r.gain.reset (0.0f);
+        r.sounding = false;
+        r.tuneValid = false;
+        r.pitchOffset = std::numeric_limits<double>::quiet_NaN();
+    }
+    mix.setSize (2, maxBlock);
+    festiveBuf.assign ((size_t) maxBlock, 0.0f);
+    ensLp.set (Biquad::Type::Lowpass, sr, 3800, 1.0);
+    ensLp.reset();
+    ensL.prepare (sr, 0.05);
+    ensR.prepare (sr, 0.05);
+
+    reverb.setTargets (ival (p.reverbLevel), val (p.reverbMix), val (p.shimmer), 0.0f);
+    reverb.prepare (sr, maxBlock);
+    festive.prepare (sr);
+    master.setTargets (val (p.masterVol), val (p.warmth), val (p.silk), on (p.comp), on (p.limiter));
+    master.prepare (sr);
+    harmony.reset();
+
+    AllocEvents dummy;
+    alloc.allNotesOff (dummy);
+    alloc.setSeed ((uint32_t) juce::Random::getSystemRandom().nextInt());
+    lastMode = -1;
+    lastBrilliance = -1;
+    applyAngelSet();
+    snapshotCountdown = 0;
+}
+
+void ChoirEngine::releaseResources()
+{
+    reverb.reset();
+    festive.reset();
+}
+
+void ChoirEngine::applyAngelSet() noexcept
+{
+    if (angels == nullptr)
+        return;
+    for (int a = 0; a < kAngels; ++a)
+    {
+        auto* ang = angels->a[(size_t) a];
+        if (ang == nullptr)
+            continue;
+        tta_angel_set_mode (ang, (int32_t) mode);
+        tta_angel_set_post (ang, lastBrilliance > 0 ? lastBrilliance : 3770.0, kDefaultDrive);
+        if (lyrics != nullptr && lyrics->lyrics != nullptr)
+            tta_angel_set_lyrics (ang, lyrics->lyrics);
+        if (speech != nullptr)
+            tta_angel_set_speech (ang, speech->speech[(size_t) a]);
+        rt[(size_t) a].tuneValid = false;
+        rt[(size_t) a].sounding = false;
+    }
+    lastMode = -1;
+    lastBrilliance = -1;
+}
+
+void ChoirEngine::drainCommands() noexcept
+{
+    Command c;
+    while (commands.pop (c))
+    {
+        switch (c.type)
+        {
+            case Command::Lyrics:
+            {
+                auto* old = lyrics;
+                lyrics = static_cast<LyricsPack*> (c.ptr);
+                lyricsGen = c.generation;
+                if (angels != nullptr && lyrics != nullptr && lyrics->lyrics != nullptr)
+                    for (auto* ang : angels->a)
+                        tta_angel_set_lyrics (ang, lyrics->lyrics);
+                if (lyrics != nullptr && cursor >= (int) lyrics->count)
+                    cursor = -1;
+                if (old != nullptr && ! garbage.push ({ Garbage::Lyrics, old }))
+                    jassertfalse; // leaked rather than freed on the audio thread
+                break;
+            }
+            case Command::Speech:
+            {
+                auto* old = speech;
+                speech = static_cast<SpeechPack*> (c.ptr);
+                if (angels != nullptr)
+                    for (int a = 0; a < kAngels; ++a)
+                        tta_angel_set_speech (angels->a[(size_t) a], speech->speech[(size_t) a]);
+                if (old != nullptr)
+                    garbage.push ({ Garbage::Speech, old });
+                break;
+            }
+            case Command::Voice:
+                if (angels != nullptr && c.generation == angels->generation)
+                    tta_angel_install_voice (angels->a[(size_t) c.angel], static_cast<TtaVoice*> (c.ptr), c.female, c.child);
+                garbage.push ({ Garbage::Voice, c.ptr }); // the old voice (or the stale new one)
+                break;
+            case Command::Angels:
+            {
+                auto* old = angels;
+                angels = static_cast<AngelSet*> (c.ptr);
+                AllocEvents dummy;
+                alloc.allNotesOff (dummy);
+                applyAngelSet();
+                if (old != nullptr)
+                    garbage.push ({ Garbage::Angels, old });
+                break;
+            }
+            case Command::Cursor:
+                applyCursorOp (c.op, c.value);
+                break;
+            case Command::Panic:
+            {
+                AllocEvents dummy;
+                alloc.allNotesOff (dummy);
+                if (angels != nullptr)
+                    for (auto* ang : angels->a)
+                        tta_angel_all_off (ang, 1);
+                for (auto& r : rt)
+                    r.sounding = false;
+                festive.reset();
+                break;
+            }
+        }
+    }
+}
+
+double ChoirEngine::pitchOf (int a, int pitch) const noexcept { return pitch + rt[(size_t) a].pitchOffset; }
+
+int ChoirEngine::itemCount() const noexcept
+{
+    if (mode == Mode::Sing)
+        return lyrics != nullptr ? (int) lyrics->count : 0;
+    if (mode == Mode::Speak)
+        return speech != nullptr ? (int) speech->lines : 0;
+    return 0;
+}
+
+bool ChoirEngine::melismaAt (int i) const noexcept
+{
+    return mode == Mode::Sing && lyrics != nullptr && i >= 0 && i < (int) lyrics->count && lyrics->melisma[(size_t) i] != 0;
+}
+
+int ChoirEngine::nextSyllable (int a, int offset) noexcept
+{
+    if (mode == Mode::Vowel)
+        return -1;
+    const int count = itemCount();
+    if (count <= 0)
+        return 0;
+    auto wrap = [count] (int v) { return ((v % count) + count) % count; };
+    const auto adv = (LyricAdvance) ival (p.lyricAdvance);
+    if (adv == LyricAdvance::PerAngel)
+    {
+        auto& r = rt[(size_t) a];
+        r.cursor = wrap (r.cursor + 1);
+        forcedNext = -1;
+        cursor = r.cursor;
+        return r.cursor;
+    }
+    const int64_t now = clock + offset;
+    const auto window = (int64_t) (val (p.chordWindow) * 0.001 * sr);
+    if (adv == LyricAdvance::PerNote || cursor < 0 || forcedNext >= 0 || now - lastAdvance > window)
+    {
+        cursor = wrap (forcedNext >= 0 ? forcedNext : cursor + 1);
+        forcedNext = -1;
+        lastAdvance = now;
+    }
+    return cursor;
+}
+
+int ChoirEngine::peekNextSyllable (int a) const noexcept
+{
+    const int count = itemCount();
+    if (count <= 0 || mode != Mode::Sing)
+        return -1;
+    const auto adv = (LyricAdvance) ival (p.lyricAdvance);
+    const int v = adv == LyricAdvance::PerAngel ? rt[(size_t) a].cursor + 1 : (forcedNext >= 0 ? forcedNext : cursor + 1);
+    return ((v % count) + count) % count;
+}
+
+void ChoirEngine::applyCursorOp (int op, int value) noexcept
+{
+    const int count = itemCount();
+    if (count <= 0)
+        return;
+    const bool sing = mode == Mode::Sing && lyrics != nullptr;
+    const int nLines = sing ? (int) lyrics->lineStarts.size() : count;
+    auto lineStart = [&] (int l) { return sing ? (int) lyrics->lineStarts[(size_t) clampv (l, 0, nLines - 1)] : clampv (l, 0, count - 1); };
+    const int cur = std::max (cursor, 0);
+    const int line = sing ? lyrics->lineOf (cur) : cur;
+
+    int target = 0;
+    switch (op)
+    {
+        case 0: target = 0; break;
+        case 1: target = lineStart (std::max (0, line - 1)); break;
+        case 2: target = lineStart ((line + 1) % nLines); break;
+        case 3: target = std::max (0, cur - 1); break;
+        case 4: target = cur; break;
+        case 99: target = clampv (value, 0, count - 1); break; // jump to an item (UI)
+        default:
+        {
+            const int l = op - 5 + value;
+            if (l < 0 || l >= nLines)
+                return;
+            target = lineStart (l);
+            break;
+        }
+    }
+    forcedNext = target;
+    for (auto& r : rt)
+        r.cursor = target - 1;
+    lastAdvance = std::numeric_limits<int64_t>::min() / 2;
+}
+
+void ChoirEngine::push (int a, const AEv& e) noexcept
+{
+    auto& n = nEvents[(size_t) a];
+    if (n < kMaxEvents)
+        events[(size_t) a][(size_t) n++] = e;
+}
+
+void ChoirEngine::pushBend (int a, int offset) noexcept
+{
+    AEv e;
+    e.type = AEv::Bend;
+    e.offset = offset;
+    e.value = std::pow (2.0, chanBend[(size_t) rt[(size_t) a].channel] * val (p.bendRange) / 12.0);
+    push (a, e);
+}
+
+void ChoirEngine::pushExpression (int a, int offset) noexcept
+{
+    const auto& r = rt[(size_t) a];
+    const auto ch = (size_t) r.channel;
+    const float pr = std::max ({ chanPress[ch], chanBreath[ch], r.polyPress });
+    const float amt = val (p.pressureAmt);
+    AEv e;
+    e.type = AEv::Expr;
+    e.offset = offset;
+    e.press = 1.0f + amt * pr * 0.75f;
+    e.bright = amt * pr * 0.3f;
+    if (softPedal)
+    {
+        e.press *= 0.82f;
+        e.bright -= 0.15f;
+    }
+    e.vib = val (p.modVibrato) * chanMod[ch];
+    push (a, e);
+}
+
+void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
+{
+    const float s = val (p.velSens);
+    for (int i = 0; i < allocEvents.n; ++i)
+    {
+        const auto& e = allocEvents.e[(size_t) i];
+        const int a = e.angel;
+        auto& r = rt[(size_t) a];
+        const float v = e.velocity;
+        const float vel127 = 96.0f + s * (v * 127.0f - 96.0f);
+        const float gate = (1.0f - s) + s * (0.35f + 0.85f * v);
+
+        switch (e.type)
+        {
+            case AllocEvent::On:
+            {
+                r.channel = clampv ((int) e.channel, 1, 16);
+                r.key = e.key;
+                r.pitch = e.pitch;
+                pushBend (a, offset);
+                pushExpression (a, offset);
+                AEv ev;
+                ev.type = AEv::On;
+                ev.offset = offset;
+                ev.midi = pitchOf (a, e.pitch);
+                ev.velocity = vel127;
+                ev.gate = gate;
+                ev.syllable = nextSyllable (a, offset);
+                push (a, ev);
+                r.midi = ev.midi;
+                r.syllable = ev.syllable;
+                r.sounding = true;
+                break;
+            }
+            case AllocEvent::Off:
+            {
+                AEv ev;
+                ev.type = AEv::Off;
+                ev.offset = offset;
+                ev.midi = r.midi;
+                ev.flag = melismaAt (peekNextSyllable (a));
+                push (a, ev);
+                r.sounding = false;
+                r.key = -1;
+                break;
+            }
+            case AllocEvent::Retarget:
+            {
+                const double to = pitchOf (a, e.pitch);
+                const bool chanChanged = e.channel != r.channel;
+                r.channel = clampv ((int) e.channel, 1, 16);
+                if (chanChanged)
+                {
+                    pushBend (a, offset);
+                    pushExpression (a, offset);
+                }
+                const bool newlyPressed = e.channel == newChannel && e.key == newKey;
+                if (e.fresh)
+                {
+                    // part of the same chord: re-voice instantly instead of an audible slide
+                    AEv off;
+                    off.type = AEv::Off;
+                    off.offset = offset;
+                    off.midi = r.midi;
+                    push (a, off);
+                    AEv ev;
+                    ev.type = AEv::On;
+                    ev.offset = offset;
+                    ev.midi = to;
+                    ev.velocity = vel127;
+                    ev.gate = gate;
+                    ev.syllable = r.syllable;
+                    push (a, ev);
+                }
+                else if (mode != Mode::Vowel && newlyPressed)
+                {
+                    // legato singing: the next syllable, slurred from the sounding note
+                    AEv ev;
+                    ev.type = AEv::On;
+                    ev.offset = offset;
+                    ev.midi = to;
+                    ev.velocity = vel127;
+                    ev.gate = gate;
+                    ev.syllable = nextSyllable (a, offset);
+                    ev.flag = true;
+                    push (a, ev);
+                    r.syllable = ev.syllable;
+                }
+                else
+                {
+                    AEv ev;
+                    ev.type = AEv::Retarget;
+                    ev.offset = offset;
+                    ev.from = r.midi;
+                    ev.midi = to;
+                    push (a, ev);
+                }
+                r.midi = to;
+                r.pitch = e.pitch;
+                r.key = e.key;
+                r.sounding = true;
+                break;
+            }
+        }
+    }
+    allocEvents.clear();
+}
+
+void ChoirEngine::readParams (int offset) noexcept
+{
+    // voice mode
+    const int m = ival (p.mode);
+    if (m != lastMode)
+    {
+        mode = (Mode) clampv (m, 0, 2);
+        AllocEvents dummy;
+        alloc.allNotesOff (dummy);
+        if (angels != nullptr)
+            for (auto* ang : angels->a)
+            {
+                tta_angel_all_off (ang, 0);
+                tta_angel_set_mode (ang, (int32_t) mode);
+            }
+        for (auto& r : rt)
+        {
+            r.sounding = false;
+            r.cursor = -1;
+        }
+        cursor = -1;
+        lastMode = m;
+    }
+
+    // allocation
+    VoiceAllocator::Config cfg;
+    cfg.mode = (AllocMode) ival (p.alloc);
+    cfg.steal = (StealMode) ival (p.steal);
+    cfg.legato = on (p.legato);
+    cfg.rangeFold = on (p.rangeFold);
+    for (int a = 0; a < kAngels; ++a)
+    {
+        const auto& pa = p.angels[(size_t) a];
+        cfg.angels[(size_t) a] = { on (pa.on), ival (pa.low), ival (pa.high), ival (pa.chan) };
+    }
+    alloc.setFreshWindow ((int64_t) (val (p.chordWindow) * 0.001 * sr));
+    alloc.setConfig (cfg, allocEvents);
+    emitAlloc (offset, -1, -1);
+
+    if (angels == nullptr)
+        return;
+
+    const float bril = val (p.brilliance);
+    if (bril != lastBrilliance)
+    {
+        lastBrilliance = bril;
+        for (auto* ang : angels->a)
+            tta_angel_set_post (ang, bril, kDefaultDrive);
+    }
+
+    const double tuneOffset = ival (p.transpose) + val (p.fineTune) / 100.0 + 12.0 * std::log2 (val (p.a4) / 440.0);
+    const float glide = val (p.glide) / 1000.0f, vib = val (p.vibrato);
+    bool anySolo = false;
+    for (auto& pa : p.angels)
+        anySolo |= on (pa.solo);
+    const float width = val (p.width);
+
+    for (int a = 0; a < kAngels; ++a)
+    {
+        auto& r = rt[(size_t) a];
+        const auto& pa = p.angels[(size_t) a];
+        TtaTune t { val (pa.vowel), val (pa.breath), val (pa.purity), val (pa.grace), glide, vib };
+        if (! r.tuneValid || std::memcmp (&t, &r.tune, sizeof (t)) != 0)
+        {
+            r.tune = t;
+            r.tuneValid = true;
+            tta_angel_set_tune (angels->a[(size_t) a], &t);
+            tta_compute_tune (val (pa.female), val (pa.child), &t, &r.info);
+        }
+
+        const double off = tuneOffset + 12.0 * ival (pa.octave) + val (pa.detune) / 100.0;
+        if (! (off == r.pitchOffset))
+        {
+            r.pitchOffset = off;
+            if (r.sounding)
+            {
+                AEv ev;
+                ev.type = AEv::Retarget;
+                ev.offset = offset;
+                ev.from = r.midi;
+                ev.midi = pitchOf (a, r.pitch);
+                push (a, ev);
+                r.midi = ev.midi;
+            }
+        }
+
+        const bool audible = on (pa.on) && ! on (pa.mute) && (! anySolo || on (pa.solo));
+        r.gain.target = audible ? kVoiceBoost[a] * val (pa.vol) * chanExpr[(size_t) r.channel] : 0.0f;
+        const float pan = clampv (val (pa.pan) * width, -1.0f, 1.0f);
+        const float x = (pan + 1.0f) * 0.5f * juce::MathConstants<float>::halfPi;
+        panL[(size_t) a] = std::cos (x);
+        panR[(size_t) a] = std::sin (x);
+    }
+
+    master.setTargets (val (p.masterVol), val (p.warmth), val (p.silk), on (p.comp), on (p.limiter));
+    festive.setGains (val (p.festiveVol), val (p.backingVol));
+}
+
+void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
+{
+    const int ch = clampv (msg.getChannel(), 1, 16);
+    const int64_t now = clock + offset;
+    const int ksBase = ival (p.ksBase);
+    const bool ks = on (p.keyswitch) && mode != Mode::Vowel;
+
+    if (msg.isNoteOn())
+    {
+        const int key = msg.getNoteNumber();
+        if (ks && key >= ksBase && key < ksBase + 12)
+        {
+            applyCursorOp (key - ksBase, 0);
+            return;
+        }
+        alloc.noteOn (ch, key, msg.getFloatVelocity(), now, allocEvents);
+        emitAlloc (offset, ch, key);
+    }
+    else if (msg.isNoteOff())
+    {
+        const int key = msg.getNoteNumber();
+        if (ks && key >= ksBase && key < ksBase + 12)
+            return;
+        alloc.noteOff (ch, key, now, allocEvents);
+        emitAlloc (offset, -1, -1);
+    }
+    else if (msg.isPitchWheel())
+    {
+        chanBend[(size_t) ch] = (float) (msg.getPitchWheelValue() - 8192) / 8192.0f;
+        for (int a = 0; a < kAngels; ++a)
+            if (rt[(size_t) a].channel == ch)
+                pushBend (a, offset);
+    }
+    else if (msg.isChannelPressure())
+    {
+        chanPress[(size_t) ch] = (float) msg.getChannelPressureValue() / 127.0f;
+        for (int a = 0; a < kAngels; ++a)
+            if (rt[(size_t) a].channel == ch)
+                pushExpression (a, offset);
+    }
+    else if (msg.isAftertouch())
+    {
+        for (int a = 0; a < kAngels; ++a)
+            if (rt[(size_t) a].channel == ch && rt[(size_t) a].key == msg.getNoteNumber())
+            {
+                rt[(size_t) a].polyPress = (float) msg.getAfterTouchValue() / 127.0f;
+                pushExpression (a, offset);
+            }
+    }
+    else if (msg.isController())
+    {
+        const int cc = msg.getControllerNumber();
+        const float v = (float) msg.getControllerValue() / 127.0f;
+        switch (cc)
+        {
+            case 1: chanMod[(size_t) ch] = v; break;
+            case 2: chanBreath[(size_t) ch] = v; break;
+            case 11: chanExpr[(size_t) ch] = v; return;
+            case 64:
+                alloc.setSustain (v >= 0.5f, now, allocEvents);
+                emitAlloc (offset, -1, -1);
+                return;
+            case 67: softPedal = v >= 0.5f; break;
+            case 120:
+            {
+                AllocEvents dummy;
+                alloc.allNotesOff (dummy);
+                for (int a = 0; a < kAngels; ++a)
+                {
+                    AEv e;
+                    e.type = AEv::AllOff;
+                    e.offset = offset;
+                    e.flag = true;
+                    push (a, e);
+                    rt[(size_t) a].sounding = false;
+                }
+                return;
+            }
+            case 121:
+                for (int c = 1; c <= 16; ++c)
+                {
+                    chanBend[(size_t) c] = chanMod[(size_t) c] = chanPress[(size_t) c] = chanBreath[(size_t) c] = 0;
+                    chanExpr[(size_t) c] = 1;
+                }
+                softPedal = false;
+                break;
+            case 123:
+                alloc.allNotesOff (allocEvents);
+                emitAlloc (offset, -1, -1);
+                return;
+            default: return;
+        }
+        for (int a = 0; a < kAngels; ++a)
+            if (rt[(size_t) a].channel == ch || cc == 67 || cc == 121)
+                pushExpression (a, offset);
+    }
+}
+
+void ChoirEngine::renderJob (void* ctx, int index) { static_cast<ChoirEngine*> (ctx)->renderAngel (index, static_cast<ChoirEngine*> (ctx)->renderN); }
+
+void ChoirEngine::renderAngel (int a, int n) noexcept
+{
+    auto& r = rt[(size_t) a];
+    float* buf = r.buf.data();
+    auto* ang = angels != nullptr ? angels->a[(size_t) a] : nullptr;
+    if (ang == nullptr)
+    {
+        std::fill (buf, buf + n, 0.0f);
+        return;
+    }
+
+    int pos = 0;
+    const int ne = nEvents[(size_t) a];
+    for (int i = 0; i < ne; ++i)
+    {
+        const auto& e = events[(size_t) a][(size_t) i];
+        const int at = clampv (e.offset, pos, n);
+        if (at > pos)
+        {
+            tta_angel_render (ang, buf + pos, (size_t) (at - pos));
+            pos = at;
+        }
+        switch (e.type)
+        {
+            case AEv::On: tta_angel_note_on (ang, e.midi, e.velocity, e.gate, e.syllable, e.flag ? 1 : 0); break;
+            case AEv::Off: tta_angel_note_off (ang, e.midi, e.flag ? 1 : 0); break;
+            case AEv::Retarget: tta_angel_retarget (ang, e.from, e.midi); break;
+            case AEv::Bend: tta_angel_set_bend (ang, e.value); break;
+            case AEv::Expr: tta_angel_set_expression (ang, e.press, e.bright, e.vib); break;
+            case AEv::AllOff: tta_angel_all_off (ang, e.flag ? 1 : 0); break;
+        }
+    }
+    if (pos < n)
+        tta_angel_render (ang, buf + pos, (size_t) (n - pos));
+
+    // the web app's channel strip
+    for (int i = 0; i < n; ++i)
+    {
+        float x = r.hp.process (buf[i]);
+        x = r.body.process (x);
+        x = r.deHarsh.process (x);
+        buf[i] = r.lp.process (x) * r.gain.next();
+    }
+    for (auto* b : { &r.hp, &r.body, &r.deHarsh, &r.lp })
+        b->sanitize();
+
+    if (snapshotDue)
+        tta_angel_telemetry (ang, &r.tele);
+}
+
+void ChoirEngine::processChunk (float* L, float* R, int n, const HostInfo& host, std::array<juce::AudioBuffer<float>*, kAngels>& aux,
+                                int auxOffset) noexcept
+{
+    renderN = n;
+    pool.run (&ChoirEngine::renderJob, this, kAngels, on (p.multicore));
+
+    std::fill (L, L + n, 0.0f);
+    std::fill (R, R + n, 0.0f);
+    for (int a = 0; a < kAngels; ++a)
+    {
+        const float* b = rt[(size_t) a].buf.data();
+        const float gl = panL[(size_t) a], gr = panR[(size_t) a];
+        if (auto* ab = aux[(size_t) a])
+        {
+            // direct out: the angel leaves the main mix for its own bus
+            auto* al = ab->getWritePointer (0, auxOffset);
+            auto* ar = ab->getNumChannels() > 1 ? ab->getWritePointer (1, auxOffset) : nullptr;
+            for (int i = 0; i < n; ++i)
+            {
+                al[i] = b[i] * gl;
+                if (ar != nullptr)
+                    ar[i] = b[i] * gr;
+            }
+            continue;
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            L[i] += b[i] * gl;
+            R[i] += b[i] * gr;
+        }
+    }
+
+    // ensemble doubler
+    const float send = val (p.ensemble);
+    if (send > 0.0001f)
+    {
+        const double iL = juce::MathConstants<double>::twoPi * 0.43 / sr, iR = juce::MathConstants<double>::twoPi * 0.61 / sr;
+        for (int i = 0; i < n; ++i)
+        {
+            const float m = ensLp.process (0.5f * (L[i] + R[i]) * send);
+            const float dl = ensL.process (m, (0.015 + 0.0009 * std::sin (ensPhaseL)) * sr);
+            const float dr = ensR.process (m, (0.022 + 0.0009 * std::sin (ensPhaseR)) * sr);
+            ensPhaseL += iL;
+            ensPhaseR += iR;
+            L[i] += dl;
+            R[i] += dr;
+        }
+        ensPhaseL = std::fmod (ensPhaseL, juce::MathConstants<double>::twoPi);
+        ensPhaseR = std::fmod (ensPhaseR, juce::MathConstants<double>::twoPi);
+    }
+
+    // festive miracles and backing, into the cathedral like the web app
+    std::fill (festiveBuf.begin(), festiveBuf.begin() + n, 0.0f);
+    festive.process (festiveBuf.data(), n, host.bpm, host.ppq);
+    for (int i = 0; i < n; ++i)
+    {
+        L[i] += festiveBuf[(size_t) i];
+        R[i] += festiveBuf[(size_t) i];
+    }
+
+    reverb.process (L, R, n);
+    master.process (L, R, n);
+}
+
+void ChoirEngine::updateHarmony (double dt) noexcept
+{
+    harmonyClock += dt;
+    HarmonyInput in;
+    bool anySolo = false;
+    for (auto& pa : p.angels)
+        anySolo |= on (pa.solo);
+    std::array<double, kAngels> midis {};
+    int nm = 0;
+    for (int a = 0; a < kAngels; ++a)
+    {
+        const auto& r = rt[(size_t) a];
+        const auto& pa = p.angels[(size_t) a];
+        const bool audible = r.sounding && on (pa.on) && ! on (pa.mute) && (! anySolo || on (pa.solo));
+        in.audible[(size_t) a] = audible;
+        in.midi[(size_t) a] = r.midi + chanBend[(size_t) r.channel] * val (p.bendRange);
+        in.health[(size_t) a] = r.info.vocal_health;
+        in.low[(size_t) a] = ival (pa.low);
+        in.high[(size_t) a] = ival (pa.high);
+        if (audible)
+            midis[(size_t) nm++] = in.midi[(size_t) a];
+    }
+    lastHarmony = harmony.evaluate (in, dt, harmonyClock);
+
+    const bool fun = (Experience) ival (p.experience) == Experience::Fun;
+    if (fun && on (p.harmonyFx) && lastHarmony.triggered)
+    {
+        festive.celebrate (lastHarmony.detected, lastHarmony.rootPc, lastHarmony.bassPc, midis.data(), nm);
+        ++celebrations;
+        celebrationHarmony = lastHarmony.detected;
+        celebrationRoot = lastHarmony.rootPc;
+    }
+    // the web app's backing logic: start on a (nearly) locked chord, hold through small wobbles
+    if (fun && on (p.backing) && lastHarmony.detected >= 0 && lastHarmony.lockProgress >= 0.85)
+    {
+        festive.updateBacking (lastHarmony.detected, lastHarmony.rootPc, lastHarmony.bassPc, midis.data(), nm);
+        backingGrace = 2.4;
+    }
+    else if (backingGrace > 0 && lastHarmony.proximity >= 0.68)
+        backingGrace = std::max (0.0, backingGrace - dt);
+    else
+        backingGrace = 0;
+    if (! fun || ! on (p.backing) || backingGrace <= 0)
+        festive.stopBacking();
+}
+
+void ChoirEngine::publishSnapshot() noexcept
+{
+    bool anySolo = false;
+    for (auto& pa : p.angels)
+        anySolo |= on (pa.solo);
+    for (int a = 0; a < kAngels; ++a)
+    {
+        auto& s = snap.angels[(size_t) a];
+        const auto& r = rt[(size_t) a];
+        const auto& pa = p.angels[(size_t) a];
+        s.enabled = on (pa.on);
+        s.audible = s.enabled && ! on (pa.mute) && (! anySolo || on (pa.solo));
+        s.voiced = r.sounding;
+        s.key = r.sounding ? r.key : -1;
+        s.channel = r.channel;
+        s.syllable = r.syllable;
+        s.pitch = (float) (r.midi + chanBend[(size_t) r.channel] * val (p.bendRange));
+        s.tele = r.tele;
+        s.sleeping = r.tele.sleeping != 0;
+        s.level = (float) r.tele.out_rms;
+        s.health = (float) r.info.vocal_health;
+        s.hint = r.info.hint;
+        s.vowelLabel = r.info.vowel_label;
+        s.healths[0] = (float) r.info.vowel_health;
+        s.healths[1] = (float) r.info.breath_health;
+        s.healths[2] = (float) r.info.purity_health;
+        s.healths[3] = (float) r.info.grace_health;
+    }
+    snap.harmony = lastHarmony;
+    snap.celebrations = celebrations;
+    snap.celebrationHarmony = celebrationHarmony;
+    snap.celebrationRoot = celebrationRoot;
+    snap.cursor = cursor;
+    snap.lyricsCount = lyrics != nullptr ? (int) lyrics->count : 0;
+    snap.speechLines = speech != nullptr ? (int) speech->lines : 0;
+    snap.lyricsGeneration = lyricsGen;
+    snap.mode = (int) mode;
+    snap.reverbLevel = ival (p.reverbLevel);
+    snap.alloc = ival (p.alloc);
+    snap.fun = (Experience) ival (p.experience) == Experience::Fun;
+    snap.backingActive = festive.backingActive();
+    snap.cpu = cpuLoad;
+    snap.compGr = master.compReductionDb();
+    snap.internalRate = angels != nullptr ? angels->internalRate : 0;
+    snapshot.store (snap);
+    snap.peakL = snap.peakR = 0;
+}
+
+void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& midi, const HostInfo& host,
+                           std::array<juce::AudioBuffer<float>*, kAngels> aux) noexcept
+{
+    const auto t0 = juce::Time::getHighResolutionTicks();
+    const int total = out.getNumSamples();
+    drainCommands();
+
+    for (auto* ab : aux)
+        if (ab != nullptr)
+            ab->clear();
+
+    auto it = midi.cbegin();
+    const auto end = midi.cend();
+    HostInfo h = host;
+    for (int start = 0; start < total; start += maxBlock)
+    {
+        const int n = std::min (maxBlock, total - start);
+        for (auto& c : nEvents)
+            c = 0;
+
+        readParams (0);
+        for (; it != end; ++it)
+        {
+            const auto md = *it;
+            if (md.samplePosition >= start + n)
+                break;
+            handleMidi (md.getMessage(), std::max (0, md.samplePosition - start));
+        }
+
+        // reverb follows its parameters and, in Fun mode, the harmony bloom
+        const bool fun = (Experience) ival (p.experience) == Experience::Fun;
+        const float bloom = fun && on (p.bloom) ? (float) lastHarmony.proximity : 0.0f;
+        reverb.setTargets (ival (p.reverbLevel), val (p.reverbMix), val (p.shimmer), bloom);
+
+        snapshotCountdown -= n;
+        snapshotDue = snapshotCountdown <= 0;
+
+        float* L = mix.getWritePointer (0);
+        float* R = mix.getWritePointer (1);
+        processChunk (L, R, n, h, aux, start);
+
+        out.copyFrom (0, start, L, n);
+        if (out.getNumChannels() > 1)
+            out.copyFrom (1, start, R, n);
+        for (int i = 0; i < n; ++i)
+        {
+            snap.peakL = std::max (snap.peakL, std::abs (L[i]));
+            snap.peakR = std::max (snap.peakR, std::abs (R[i]));
+        }
+
+        if (snapshotDue)
+        {
+            const double interval = sr / 30.0;
+            updateHarmony ((interval - snapshotCountdown) / sr);
+            snapshotCountdown += (int) interval;
+            if (snapshotCountdown <= 0)
+                snapshotCountdown = (int) interval;
+            publishSnapshot();
+            snapshotDue = false;
+        }
+
+        clock += n;
+        if (h.ppq >= 0 && h.bpm > 0)
+            h.ppq += n / sr * h.bpm / 60.0;
+    }
+
+    for (int c = 2; c < out.getNumChannels(); ++c)
+        out.clear (c, 0, total);
+
+    const double elapsed = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
+    const float load = (float) (elapsed / (total / sr));
+    cpuLoad += (load - cpuLoad) * 0.05f;
+}
+} // namespace tta

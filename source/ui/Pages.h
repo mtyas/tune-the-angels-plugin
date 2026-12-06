@@ -1,0 +1,229 @@
+// All editor pages and the header.
+#pragma once
+
+#include "Widgets.h"
+
+namespace tta
+{
+class Page : public juce::Component
+{
+public:
+    explicit Page (Ui& u) : ui (u) {}
+    /** ~30 Hz, with ui.snap freshly read. */
+    virtual void refresh() {}
+
+protected:
+    Ui& ui;
+};
+
+// ------------------------------------------------------------------ header + preset browser
+
+class PresetBrowser : public juce::Component, private juce::ListBoxModel, private juce::ChangeListener
+{
+public:
+    explicit PresetBrowser (Ui&);
+    ~PresetBrowser() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    std::function<void()> onClose;
+
+private:
+    Ui& ui;
+    juce::TextEditor search;
+    juce::ComboBox category;
+    juce::ToggleButton favsOnly { "Favourites" };
+    juce::ListBox list;
+    juce::TextButton close { "Close" }, del { "Delete" }, folder { "Open folder" }, importBtn { "Import..." }, exportBtn { "Export..." };
+    std::vector<int> shown;
+    std::unique_ptr<juce::FileChooser> chooser;
+
+    void rebuild();
+    int getNumRows() override { return (int) shown.size(); }
+    void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    void returnKeyPressed (int row) override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { rebuild(); }
+};
+
+class HeaderBar : public juce::Component, private juce::ChangeListener
+{
+public:
+    explicit HeaderBar (Ui&);
+    ~HeaderBar() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+    std::function<void()> onBrowse;
+
+private:
+    Ui& ui;
+    juce::TextButton prev { "<" }, next { ">" }, name, fav { juce::String::fromUTF8 ("\xe2\x98\x85") }, save { "Save" }, menu { "..." };
+    juce::TextButton a { "A" }, b { "B" }, undoBtn { "Undo" }, redoBtn { "Redo" };
+    juce::TextButton fun { "Fun" }, pro { "Pro" };
+    juce::Label cpu;
+    std::unique_ptr<juce::ParameterAttachment> expAttachment;
+    std::unique_ptr<juce::FileChooser> chooser;
+
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
+    void showSaveDialog();
+    void showMenu();
+};
+
+// ------------------------------------------------------------------ pages
+
+class StageCanvas; // 2D fallback stage
+
+class StagePage : public Page
+{
+public:
+    explicit StagePage (Ui&);
+    ~StagePage() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    void refresh() override;
+    void visibilityChanged() override;
+    void selectAngel (int);
+
+private:
+    std::unique_ptr<juce::WebBrowserComponent> web;
+    std::unique_ptr<StageCanvas> canvas;
+    bool webReady = false, webFailed = false;
+    double webStarted = 0;
+    juce::TextButton viewAll { "Whole choir" }, xray { "X-ray" }, hudBtn { "Overlay" }, mode3d { "3D" };
+    juce::ComboBox quality;
+    // quick controls for the selected angel (like the web app's side panel)
+    juce::Label angelName, angelStatus;
+    std::array<std::unique_ptr<Knob>, kAngels * 5> knobs;
+    std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
+    juce::Label chord;
+    juce::ComboBox modeBox;
+    int shownAngel = -1;
+
+    void createWeb();
+    void sendConfig();
+    void sendState();
+    void useCanvas (bool);
+    std::optional<juce::WebBrowserComponent::Resource> resource (const juce::String& url);
+    std::unique_ptr<juce::ZipFile> zip;
+    std::unique_ptr<juce::MemoryInputStream> zipStream;
+    std::unique_ptr<juce::ParameterAttachment> modeAttachment;
+};
+
+class AngelCard : public juce::Component
+{
+public:
+    AngelCard (Ui&, int index);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    Ui& ui;
+    const int index;
+    Toggle onBtn, mute, solo;
+    Knob vowel, breath, purity, grace, vol, pan, detune, octave, female, child, low, high;
+    Choice chan;
+    std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
+    TractView tract;
+    juce::TextButton menu { "..." };
+    juce::String status;
+    void setTune (float v, float b, float p, float g);
+};
+
+class AngelsPage : public Page
+{
+public:
+    explicit AngelsPage (Ui&);
+    void resized() override;
+    void refresh() override;
+
+private:
+    std::array<std::unique_ptr<AngelCard>, kAngels> cards;
+};
+
+class LyricsPage : public Page, private juce::TextEditor::Listener, private juce::Timer
+{
+public:
+    explicit LyricsPage (Ui&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh() override;
+    void mouseDown (const juce::MouseEvent&) override;
+
+private:
+    juce::TextEditor lyrics, speech;
+    juce::ComboBox lang;
+    juce::Label help, error;
+    Knob rate, window;
+    Choice advance;
+    Toggle keyswitch;
+    Knob ksBase;
+    juce::TextButton restart { "Restart" }, prevLine { "Prev line" }, nextLine { "Next line" }, prevSyl { "Prev syllable" }, repeat { "Repeat" };
+    juce::Rectangle<int> chipsArea;
+    std::vector<std::pair<juce::Rectangle<int>, int>> chips;
+    int lastCursor = -2;
+    uint32_t lastGen = 0;
+    bool pushing = false;
+    void textEditorTextChanged (juce::TextEditor&) override { startTimer (450); }
+    void timerCallback() override;
+    void pullTexts();
+};
+
+class PlayPage : public Page, private juce::ListBoxModel
+{
+public:
+    explicit PlayPage (Ui&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh() override;
+
+private:
+    Choice alloc, steal;
+    juce::Label allocHelp;
+    Toggle legato, fold;
+    Knob glide, window, bend, vib, modVib, press, vel, transpose, fine, a4, brilliance;
+    Choice quality;
+    Toggle multicore;
+    juce::ListBox learnList;
+    juce::TextButton clearAll { "Forget all" };
+    std::vector<MidiLearn::Mapping> maps;
+    juce::Label engineInfo;
+    int getNumRows() override { return (int) maps.size(); }
+    void paintListBoxItem (int, juce::Graphics&, int, int, bool) override;
+    void listBoxItemClicked (int, const juce::MouseEvent&) override;
+};
+
+class EffectsPage : public Page
+{
+public:
+    explicit EffectsPage (Ui&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh() override;
+
+private:
+    Knob level, mix, shimmer, ensemble, warmth, silk, master, width, festive, backingVol;
+    Toggle comp, limiter, bloom, growth, miracles, backing;
+    Choice experience;
+    juce::Label stageName, funHelp;
+    juce::TextButton resetGrimoire { "Forget discoveries" };
+    int lastFound = -1;
+};
+
+class AboutPage : public Page
+{
+public:
+    explicit AboutPage (Ui&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    juce::HyperlinkButton site { "mtyas.com", juce::URL ("https://mtyas.com") };
+    juce::HyperlinkButton kofi { "Support on Ko-fi", juce::URL ("https://ko-fi.com/mtyas") };
+    juce::HyperlinkButton github { "Source code on GitHub", juce::URL ("https://github.com/mtyas/tune-the-angels-plugin") };
+    juce::HyperlinkButton chimera { "CHIMERA vocal synth", juce::URL ("https://github.com/jamesondh/chimera-vocal-synth") };
+    juce::TextEditor credits;
+};
+} // namespace tta

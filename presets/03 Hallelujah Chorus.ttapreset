@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Hallelujah Chorus" category="Choir" author="Matthew Tyas" comment="Bright, quick and punchy.">
+  <PARAM id="reverbLevel" value="6"/>
+  <PARAM id="glide" value="60"/>
+  <PARAM id="velSens" value="0.85"/>
+  <PARAM id="silk" value="-1.5"/>
+  <TEXT lyrics="Hal-le-lu-jah&#10;Hal-le-lu-jah&#10;A - - men"/>
+</TuneTheAngelsPreset>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Seraphina Solo" category="Solo" author="Matthew Tyas" comment="Only the soprano, sequential lead line with legato glides.">
+  <PARAM id="alloc" value="3"/>
+  <PARAM id="glide" value="140"/>
+  <PARAM id="vibrato" value="45"/>
+  <PARAM id="a1_on" value="0"/>
+  <PARAM id="a2_on" value="0"/>
+  <PARAM id="a3_on" value="0"/>
+  <PARAM id="a4_on" value="1"/>
+  <PARAM id="a4_pan" value="0"/>
+  <TEXT lyrics="A - ve Ma - ri - a"/>
+</TuneTheAngelsPreset>
