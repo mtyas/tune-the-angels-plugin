@@ -93,13 +93,132 @@ juce::MidiBuffer chord (std::initializer_list<int> keys, bool on = true, int cha
 }
 } // namespace
 
+
+// ------------------------------------------------------------------ render mode (TTA_RENDER_DIR)
+// Writes scripted performances to WAV files for listening and click/resonance analysis.
+namespace
+{
+struct Ev
+{
+    double t;
+    bool on;
+    int key, vel;
+};
+
+std::vector<Ev> scenario (const juce::String& name)
+{
+    std::vector<Ev> e;
+    auto chordAt = [&] (double t, double len, std::initializer_list<int> keys, int vel, double roll = 0.0) {
+        double dt = 0;
+        for (int k : keys)
+        {
+            e.push_back ({ t + dt, true, k, vel });
+            e.push_back ({ t + len, false, k, 0 });
+            dt += roll;
+        }
+    };
+    const std::initializer_list<int> prog[] = { { 48, 55, 64, 72 }, { 45, 57, 64, 72 }, { 41, 57, 65, 69 }, { 43, 55, 62, 71 } };
+    if (name == "staccato")
+        for (int i = 0; i < 12; ++i)
+            chordAt (0.3 + i * 0.7, 0.35, prog[i % 4], 60 + (i * 17) % 67);
+    else if (name == "legato")
+        for (int i = 0; i < 10; ++i)
+            chordAt (0.3 + i * 0.9, 0.93, prog[i % 4], 90); // 30 ms overlap: re-voicing
+    else if (name == "repeat")
+        for (int i = 0; i < 16; ++i)
+            chordAt (0.3 + i * 0.18, 0.12, prog[0], 100);
+    else if (name == "roll")
+        for (int i = 0; i < 8; ++i)
+            chordAt (0.3 + i * 1.1, 0.8, prog[i % 4], 100, 0.012); // inside the chord window
+    else if (name == "single")
+        for (int i = 0; i < 12; ++i)
+        {
+            const int k = 52 + (i * 5) % 24;
+            e.push_back ({ 0.3 + i * 0.6, true, k, 110 });
+            e.push_back ({ 0.3 + i * 0.6 + (i % 2 ? 0.25 : 0.55), false, k, 0 });
+        }
+    std::sort (e.begin(), e.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t || (a.t == b.t && ! a.on && b.on); });
+    return e;
+}
+
+void renderScenario (TuneTheAngelsProcessor& p, const std::vector<Ev>& evs, double seconds, const juce::File& out)
+{
+    juce::AudioBuffer<float> all (2, (int) (seconds * kRate) + kBlock);
+    all.clear();
+    juce::AudioBuffer<float> buf (2, kBlock);
+    size_t next = 0;
+    for (int pos = 0; pos + kBlock <= all.getNumSamples(); pos += kBlock)
+    {
+        juce::MidiBuffer midi;
+        while (next < evs.size() && (int) (evs[next].t * kRate) < pos + kBlock)
+        {
+            const auto& e = evs[next++];
+            const int off = juce::jlimit (0, kBlock - 1, (int) (e.t * kRate) - pos);
+            midi.addEvent (e.on ? juce::MidiMessage::noteOn (1, e.key, (juce::uint8) e.vel) : juce::MidiMessage::noteOff (1, e.key), off);
+        }
+        buf.clear();
+        p.processBlock (buf, midi);
+        for (int c = 0; c < 2; ++c)
+            all.copyFrom (c, pos, buf, c, 0, kBlock);
+        if ((pos / kBlock) % 16 == 0)
+            pumpMessages (1);
+    }
+    out.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (out), kRate, 2, 32, {}, 0));
+    w->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
+}
+
+void runRenders (const juce::File& dir)
+{
+    std::unique_ptr<TuneTheAngelsProcessor> proc;
+    onMessageThread ([&] { proc = std::make_unique<TuneTheAngelsProcessor>(); });
+    auto& p = *proc;
+    p.setPlayConfigDetails (0, 2, kRate, kBlock);
+    p.prepareToPlay (kRate, kBlock);
+    const auto lyr = juce::SystemStats::getEnvironmentVariable ("TTA_RENDER_LYRICS", {});
+    if (lyr.isNotEmpty())
+        onMessageThread ([&] { p.setText ("lyrics", lyr); });
+    pumpMessages (800);
+    const auto only = juce::SystemStats::getEnvironmentVariable ("TTA_RENDER_ONLY", {});
+    for (int fx = 0; fx < 2; ++fx)
+    {
+        setParam (p, "reverbMix", fx ? 1.0f : 0.0f);
+        setParam (p, "shimmer", fx ? 1.0f : 0.0f);
+        setParam (p, "ensemble", fx ? 0.08f : 0.0f);
+        for (int mode = 0; mode < 2; ++mode)
+        {
+            setParam (p, "mode", (float) mode);
+            pumpMessages (300);
+            for (auto name : { "staccato", "legato", "repeat", "roll", "single" })
+            {
+                const auto tag = juce::String (mode == 0 ? "vowel" : "sing") + "_" + name + (fx ? "_fx" : "_dry");
+                if (only.isNotEmpty() && ! tag.contains (only))
+                    continue;
+                renderScenario (p, scenario (name), 10.0, dir.getChildFile (tag + ".wav"));
+                std::printf ("rendered %s\n", tag.toRawUTF8());
+                juce::MidiBuffer off;
+                off.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+                render (p, 0.1, off);
+                render (p, 2.0);
+            }
+        }
+    }
+    onMessageThread ([&] { proc.reset(); });
+}
+} // namespace
+
 static void runTests();
 
 int main()
 {
     juce::ScopedJuceInitialiser_GUI gui;
     std::thread t ([] {
-        runTests();
+        const auto dir = juce::SystemStats::getEnvironmentVariable ("TTA_RENDER_DIR", {});
+        if (dir.isNotEmpty())
+            runRenders (juce::File (dir));
+        else
+            runTests();
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     juce::MessageManager::getInstance()->runDispatchLoop();

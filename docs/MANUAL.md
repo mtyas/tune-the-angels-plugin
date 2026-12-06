@@ -54,11 +54,13 @@ If the system cannot show a web view (for example when WebView2 or webkit2gtk is
 
 ## Angels page
 
-Each card controls one angel:
+The page has two parts:
+- **The singer list** on the left shows the four angels. Each row shows the note the angel is singing, a glow while it sings, and an overall vocal-health bar. Click a row to open that singer. Clicking an angel on the stage opens it too.
+- **The singer page** on the right holds every control for the selected angel, grouped into *Voice tuning*, *Vocal health*, *Body*, *Mix* and *Range & MIDI*.
 
 | Control | Meaning |
 |---|---|
-| **On / M / S** | Enable the angel, mute, solo. A disabled angel takes no notes, so the allocation skips it. |
+| **On / M / S** (singer list) | Enable the angel, mute, solo. A disabled angel takes no notes, so the allocation skips it. |
 | **Vowel** | Oo → Oh → Ah → Eh → Ee. At the extremes, the sound pinches into a nasal whine or a grimace. |
 | **Breath** | Lung pressure. Too little gasps; too much is over-blown. |
 | **Purity** | How cleanly the vocal folds close. Low gives a raspy, fry-like voice; high gives a pinched throat. |
@@ -70,7 +72,7 @@ Each card controls one angel:
 | **Femininity, Youth** | Body: the size and shape of the vocal tract. Changing these rebuilds the voice, which takes about 0.1 s and does not click. |
 | **Range low / high** | The angel's comfortable range. It is used by Tessitura, Key split and Range fold. |
 | **MIDI channel** | Used by the *MIDI channel* allocation (0 = omni). |
-| **…** | Heavenly (factory tuning) · Broken (the web app's starting puzzle) · Scramble · Copy this tuning to every angel · Select on stage. |
+| **Tuning…** | Heavenly (factory tuning) · Broken (the web app's starting puzzle) · Scramble · Copy this tuning to every angel. |
 
 ## Lyrics & Speech page
 

@@ -110,6 +110,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> modeAttachment;
 };
 
+/** One angel in full: the selected singer's page on the Angels tab. */
 class AngelCard : public juce::Component
 {
 public:
@@ -117,19 +118,36 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void refresh();
+
+private:
+    Ui& ui;
+    const int index;
+    Knob vowel, breath, purity, grace, vol, pan, detune, octave, female, child, low, high;
+    Choice chan;
+    std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
+    TractView tract;
+    juce::TextButton menu { "Tuning..." };
+    juce::String status;
+    juce::Rectangle<int> voiceArea, healthArea, bodyArea, mixArea, rangeArea;
+    void setTune (float v, float b, float p, float g);
+};
+
+/** A row of the singer list: name, live status, level, On / Mute / Solo. Click to open that singer. */
+class AngelTab : public juce::Component
+{
+public:
+    AngelTab (Ui&, int index);
+    void paint (juce::Graphics&) override;
+    void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void refresh();
 
 private:
     Ui& ui;
     const int index;
     Toggle onBtn, mute, solo;
-    Knob vowel, breath, purity, grace, vol, pan, detune, octave, female, child, low, high;
-    Choice chan;
-    std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
-    TractView tract;
-    juce::TextButton menu { "..." };
     juce::String status;
-    void setTune (float v, float b, float p, float g);
+    float level = 0, health = 0;
 };
 
 class AngelsPage : public Page
@@ -140,7 +158,10 @@ public:
     void refresh() override;
 
 private:
+    std::array<std::unique_ptr<AngelTab>, kAngels> tabs;
     std::array<std::unique_ptr<AngelCard>, kAngels> cards;
+    int shown = -1;
+    void show (int);
 };
 
 class LyricsPage : public Page, private juce::TextEditor::Listener, private juce::Timer

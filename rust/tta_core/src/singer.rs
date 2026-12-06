@@ -8,7 +8,7 @@
 use chimera::anatomy::human::BodyMix;
 use chimera::control::score::{ControlKey, Gesture};
 use chimera::engine::Engine;
-use chimera::phonetics::planner::EXHALE_LABEL;
+use chimera::phonetics::planner::{EXHALE_LABEL, held_vowel, vowel_artic};
 use chimera::phonetics::sing::{LiveNoteOn, LiveSyllable, MelismaOptions, plan_melisma_into, plan_note_off_into, plan_note_on_into};
 
 const LEAD: f64 = 0.006;
@@ -128,6 +128,27 @@ impl ChoirSinger {
         self.scratch.clear();
         plan_melisma_into(midi, &MelismaOptions { vibrato, tag }, &mut self.scratch);
         e.schedule(&self.scratch, LEAD, false);
+    }
+
+    /// The vowel syllable `index` will hold (a melisma holds its parent's).
+    fn vowel_of(&self, index: usize) -> LiveSyllable {
+        if self.syllables.is_empty() {
+            return LiveSyllable::ah();
+        }
+        let i = index % self.syllables.len();
+        if self.syllables[i].melisma { self.parent_of(i) } else { self.syllables[i] }
+    }
+
+    /// Point the performer's resting posture at the vowel syllable `index` holds. A singer sets the
+    /// vowel's shape before the voice starts and keeps it while the voice dies away; without this
+    /// the tract relaxed to a neutral, wide-open rest whenever a note's gestures were released (an
+    /// audible "mouth opening" during every release) and came back from it at the next attack.
+    /// The base posture joins the gesture blend with a tiny weight, so it does not colour notes.
+    pub fn set_posture(&self, e: &mut Engine, index: usize) {
+        let syl = self.vowel_of(index);
+        if let Some(p) = vowel_artic(held_vowel(syl.nucleus.as_str()), self.body) {
+            e.set_artic(&p, None);
+        }
     }
 
     /// Sing syllable `index` at `midi`. `legato`: slur from the note still sounding (if any).

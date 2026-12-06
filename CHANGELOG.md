@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-12-06
+
+- **Smoother attacks and releases.** In Sing mode the mouth now takes the vowel's shape before the air arrives, and holds it while a note fades out. Before, the mouth snapped open at the start of a note and closed while the voice was still sounding, which made an unnatural click, or "mouth" noise. A voice starting from silence also settles its vocal tract before it sounds.
+- **New Angels page**: one large page per singer, with a singer list (live note, glow, health, On/M/S) on the left. It replaces the four cramped cards of small knobs.
+
 ## 1.0.0 — 2026-12-06
 
 First release of the plugin version of *Tune the Angels*.

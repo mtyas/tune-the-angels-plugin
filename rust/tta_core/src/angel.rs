@@ -37,6 +37,8 @@ impl Mode {
 const MAX_KEYS: usize = 16;
 const EXPR_STEP: usize = 64;
 const SPEECH_LEAD: f64 = 0.03;
+/// How long the tract gets to take its shape before a note that starts from silence (s).
+const SETTLE_SECONDS: f64 = 0.024;
 /// Silence this long (s) with nothing held puts the angel to sleep (no CPU).
 const SLEEP_AFTER: f64 = 0.75;
 pub const TELE_AREAS: usize = 160;
@@ -383,7 +385,19 @@ impl Angel {
     /// A note starts. `syllable`: lyric syllable / speech line to use (Sing, Speak).
     /// `gate`: the vowel's breath level (Vowel mode). Returns the syllable or line used (−1: none).
     pub fn note_on(&mut self, midi: f64, velocity: f64, gate: f64, syllable: i32, legato: bool) -> i32 {
+        // starting from silence: shape the mouth before the air arrives (see `settle`)
+        let from_silence = self.sleeping || (self.silent > 0 && !self.busy());
         self.wake();
+        if self.mode == Mode::Sing {
+            let idx = syllable.max(0) as usize;
+            let melisma_held = self.singer.is_sounding() && self.singer.is_melisma(idx);
+            if !melisma_held {
+                self.singer.set_posture(&mut self.engine, idx);
+            }
+        }
+        if from_silence && self.mode != Mode::Speak {
+            self.settle();
+        }
         match self.mode {
             Mode::Vowel => {
                 let was_held = self.n_keys > 0;
@@ -414,6 +428,22 @@ impl Angel {
                 line as i32
             }
         }
+    }
+
+    /// Let the articulators reach their resting posture silently (nothing sounds: only called
+    /// when the angel is silent). A sleeping angel renders nothing, so its tract froze wherever
+    /// it was (fully closed before the first note): the mouth then moved while the first breath
+    /// came through, a pop on attack and a vowel drifting into place. ~24 ms of synthesis, in
+    /// the angel's own (parallel) render job; nothing is allocated.
+    fn settle(&mut self) {
+        let mut left = (SETTLE_SECONDS * self.internal_rate) as usize;
+        let mut tmp = core::mem::take(&mut self.scratch);
+        while left > 0 {
+            let n = left.min(tmp.len());
+            self.engine.render(&mut tmp[..n]);
+            left -= n;
+        }
+        self.scratch = tmp;
     }
 
     /// Move the sounding note to a new pitch without a new syllable.
