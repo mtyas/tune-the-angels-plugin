@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Gloria in the Cathedral" category="Choir" author="Matthew Tyas" comment="Big stone hall, slow glides, per-chord lyrics.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="reverbLevel" value="9"/>
   <PARAM id="reverbMix" value="1.25"/>
   <PARAM id="glide" value="180"/>

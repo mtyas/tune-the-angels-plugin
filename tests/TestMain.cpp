@@ -60,6 +60,18 @@ static void testChoirOrder()
     ev.clear();
     va.noteOff (1, 60, 4000, ev);
     CHECK (angelOf (va, 60) == -1);
+    // releasing never moves the others: one Off, no slides while a chord is lifted
+    CHECK (ev.n == 1 && ev.e[0].type == AllocEvent::Off);
+    CHECK (angelOf (va, 64) == 1 && angelOf (va, 67) == 2 && angelOf (va, 72) == 3);
+    // the next note puts the choir back in order
+    va.noteOn (1, 76, 0.8f, 5000, ev);
+    CHECK (angelOf (va, 64) == 0 && angelOf (va, 76) == 3);
+    // five keys on four angels: releasing a sung key brings the waiting one back
+    va.noteOn (1, 48, 0.8f, 6000, ev);
+    CHECK (angelOf (va, 67) == -1 || angelOf (va, 72) == -1 || angelOf (va, 64) == -1);
+    va.noteOff (1, 48, 7000, ev);
+    for (int key : { 64, 67, 72, 76 })
+        CHECK (angelOf (va, key) >= 0);
     va.allNotesOff (ev);
     for (int a = 0; a < kAngels; ++a)
         CHECK (va.voice (a).key == -1);

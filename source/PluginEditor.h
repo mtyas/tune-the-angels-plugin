@@ -20,6 +20,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
 
     tta::HeaderBar header;
+    tta::ModeBar modeBar;
     juce::TabbedComponent tabs { juce::TabbedButtonBar::TabsAtTop };
     tta::StagePage* stage = nullptr;
     std::vector<tta::Page*> pages;

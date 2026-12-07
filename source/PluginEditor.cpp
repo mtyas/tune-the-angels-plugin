@@ -3,7 +3,7 @@
 using namespace tta;
 
 TuneTheAngelsEditor::TuneTheAngelsEditor (TuneTheAngelsProcessor& p)
-    : AudioProcessorEditor (p), proc (p), ui (p), header (ui), keyboard (ui, p.keyboardState)
+    : AudioProcessorEditor (p), proc (p), ui (p), header (ui), modeBar (ui), keyboard (ui, p.keyboardState)
 {
     setLookAndFeel (&lnf);
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf); // popups and alert windows
@@ -36,6 +36,7 @@ TuneTheAngelsEditor::TuneTheAngelsEditor (TuneTheAngelsProcessor& p)
     header.onBrowse = [this] { showBrowser (browser == nullptr); };
     addAndMakeVisible (header);
     addAndMakeVisible (tabs);
+    addAndMakeVisible (modeBar); // over the empty right-hand end of the tab row
 
     keyboard.setWantsKeyboardFocus (false);
     addAndMakeVisible (keyboard);
@@ -75,6 +76,7 @@ void TuneTheAngelsEditor::resized()
     keyboard.setKeyWidth ((float) keyboard.getWidth() / 52.0f); // the full 88 keys (52 white) fill the width
     keyboard.setLowestVisibleKey (21);
     tabs.setBounds (r);
+    modeBar.setBounds (r.removeFromTop (34).removeFromRight (290).withTrimmedRight (10));
     if (browser != nullptr)
         browser->setBounds (getLocalBounds().withTrimmedTop (52).reduced (getWidth() / 6, 30));
     proc.uiState.setProperty ("w", getWidth(), nullptr);

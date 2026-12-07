@@ -159,6 +159,50 @@ void PresetBrowser::returnKeyPressed (int row)
 
 // ====================================================================== header
 
+ModeBar::ModeBar (Ui& u) : ui (u)
+{
+    const char* tips[] = { "Vowel: pure sustained vowels, fully polyphonic.", "Sing: one lyric syllable per note (see Lyrics & Speech).",
+                           "Speak: each key speaks a line of text (see Lyrics & Speech)." };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& btn = buttons[(size_t) i];
+        btn.setButtonText (modeNames()[i]);
+        btn.setTooltip (tips[i]);
+        btn.setColour (juce::TextButton::buttonOnColourId, Colours::gold);
+        btn.setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 2 ? juce::Button::ConnectedOnRight : 0));
+        btn.onPress = [this, i] (bool popup) {
+            if (popup)
+                ParamMenu::show (*this, ui, pid::mode);
+            else if (attachment != nullptr)
+                attachment->setValueAsCompleteGesture ((float) i);
+        };
+        addAndMakeVisible (btn);
+    }
+    if (auto* prm = ui.param (pid::mode))
+    {
+        attachment = std::make_unique<juce::ParameterAttachment> (*prm, [this] (float v) {
+            for (int i = 0; i < 3; ++i)
+                buttons[(size_t) i].setToggleState (i == juce::roundToInt (v), juce::dontSendNotification);
+        });
+        attachment->sendInitialUpdate();
+    }
+}
+
+void ModeBar::paint (juce::Graphics& g)
+{
+    g.setColour (Colours::gold);
+    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.drawText ("VOICE", getLocalBounds().removeFromLeft (52), juce::Justification::centredLeft);
+}
+
+void ModeBar::resized()
+{
+    auto r = getLocalBounds().withTrimmedLeft (52).reduced (0, 4);
+    const int w = r.getWidth() / 3;
+    for (auto& btn : buttons)
+        btn.setBounds (r.removeFromLeft (w));
+}
+
 HeaderBar::HeaderBar (Ui& u) : ui (u)
 {
     auto& pm = ui.proc.presets;

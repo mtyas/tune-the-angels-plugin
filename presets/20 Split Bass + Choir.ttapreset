@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Split: Bass + Choir" category="Experimental" author="Matthew Tyas" comment="Key split: Balthazar answers keys below C4, the three upper angels share the keys above.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="alloc" value="7"/>
   <PARAM id="a1_low" value="21"/>
   <PARAM id="a2_low" value="60"/>

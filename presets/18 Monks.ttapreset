@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Monks" category="Experimental" author="Matthew Tyas" comment="All-male, an octave down, Gregorian stone.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="alloc" value="1"/>
   <PARAM id="reverbLevel" value="11"/>
   <PARAM id="vibrato" value="8"/>

@@ -249,15 +249,6 @@ StagePage::StagePage (Ui& u) : Page (u)
             addChildComponent (*kn);
         }
 
-    modeBox.addItemList (modeNames(), 1);
-    addAndMakeVisible (modeBox);
-    if (auto* prm = ui.param (pid::mode))
-    {
-        modeAttachment = std::make_unique<juce::ParameterAttachment> (*prm, [this] (float v) { modeBox.setSelectedItemIndex ((int) v, juce::dontSendNotification); });
-        modeAttachment->sendInitialUpdate();
-        modeBox.onChange = [this] { modeAttachment->setValueAsCompleteGesture ((float) modeBox.getSelectedItemIndex()); };
-    }
-
     if (mode3d.getToggleState())
         createWeb();
     else
@@ -511,8 +502,6 @@ void StagePage::resized()
     side.removeFromTop (8);
     knobs[(size_t) (a * 5 + 4)]->setBounds (side.removeFromTop (90).withSizeKeepingCentre (110, 90));
     side.removeFromTop (8);
-    modeBox.setBounds (side.removeFromBottom (28));
-    side.removeFromBottom (8);
     chord.setBounds (side.removeFromBottom (40));
 }
 } // namespace tta

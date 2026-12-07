@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Tune the Angels (game)" category="Fun" author="Matthew Tyas" comment="The web app experience: tune broken angels until the harmony locks and miracles happen.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="experience" value="0"/>
   <PARAM id="bloom" value="1"/>
   <PARAM id="growth" value="1"/>

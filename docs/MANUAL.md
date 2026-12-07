@@ -31,6 +31,7 @@ The voices are physical models of a human voice: lungs, vocal folds and a vocal 
 |---|---|
 | **Header** | Preset name with ◀ ▶ (previous / next), ★ favourite, **Save**, **…** menu (Init, browse, rescan, open folder, copy A→B, panic). **A / B** compare slots. **Undo / Redo**. **Fun / Pro** switch. CPU meter. |
 | **Tabs** | Stage, Angels, Lyrics & Speech, Play & MIDI, Effects, About. |
+| **Voice** | **Vowel** (the default: pure sustained vowels), **Sing** (lyrics) or **Speak** (text to speech). At the right of the tab row, so it is on every page. |
 | **Keyboard** | Played notes light up in the colour of the angel singing them. The lyric keyswitch zone is marked. You can click the keys to play. |
 
 The window can be resized from the bottom-right corner. Its size, the current page and the stage view are all saved with your project.
@@ -110,7 +111,7 @@ When **Lyric keyswitches** is on, 12 keys starting at the **Keyswitch base** (C1
 ### Voice allocation
 | Mode | Behaviour |
 |---|---|
-| **Choir order** | The held notes are sorted, so the lowest always sings on Angel 1, the next on Angel 2, and so on. Adding a lower note re-voices the choir smoothly, the way real singers share out a chord. With more keys than angels, the outer voices and the newest note win. |
+| **Choir order** | The held notes are sorted, so the lowest always sings on Angel 1, the next on Angel 2, and so on. Adding a lower note re-voices the choir smoothly, the way real singers share out a chord. With more keys than angels, the outer voices and the newest note win. Releasing a key never moves the other angels; the order is restored at your next note. |
 | **Choir spread** | Like choir order, but the outer voices are pinned: two notes go to bass and soprano, three to bass, alto and soprano. |
 | **Round robin** | Each new note goes to the next angel: 1, 2, 3, 4, 1… |
 | **Sequential** | Each new note goes to the first free angel, starting from Angel 1. |

@@ -46,6 +46,25 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override { rebuild(); }
 };
 
+/** Vowel / Sing / Speak, always on screen at the right of the tab row. */
+class ModeBar : public juce::Component
+{
+public:
+    explicit ModeBar (Ui&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    struct Button : juce::TextButton
+    {
+        std::function<void (bool popup)> onPress;
+        void clicked (const juce::ModifierKeys& m) override { if (onPress) onPress (m.isPopupMenu()); }
+    };
+    Ui& ui;
+    std::array<Button, 3> buttons;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
+};
+
 class HeaderBar : public juce::Component, private juce::ChangeListener
 {
 public:
@@ -97,7 +116,6 @@ private:
     std::array<std::unique_ptr<Knob>, kAngels * 5> knobs;
     std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
     juce::Label chord;
-    juce::ComboBox modeBox;
     int shownAngel = -1;
 
     void createWeb();
@@ -107,7 +125,6 @@ private:
     std::optional<juce::WebBrowserComponent::Resource> resource (const juce::String& url);
     std::unique_ptr<juce::ZipFile> zip;
     std::unique_ptr<juce::MemoryInputStream> zipStream;
-    std::unique_ptr<juce::ParameterAttachment> modeAttachment;
 };
 
 /** One angel in full: the selected singer's page on the Angels tab. */

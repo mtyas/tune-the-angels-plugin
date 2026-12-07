@@ -136,7 +136,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
     auto perf = std::make_unique<juce::AudioProcessorParameterGroup> ("perf", "Performance", "|");
-    perf->addChild (std::make_unique<APC> (id (pid::mode), "Voice mode", modeNames(), 1));
+    perf->addChild (std::make_unique<APC> (id (pid::mode), "Voice mode", modeNames(), 0)); // Vowel
     perf->addChild (std::make_unique<APC> (id (pid::alloc), "Voice allocation", allocNames(), 0));
     perf->addChild (std::make_unique<APC> (id (pid::steal), "Voice stealing", stealNames(), 0));
     perf->addChild (std::make_unique<APB> (id (pid::legato), "Legato", true));

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Unison Lead" category="Lead" author="Matthew Tyas" comment="All four angels on one note, spread and detuned: a huge mono lead.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="alloc" value="5"/>
   <PARAM id="glide" value="90"/>
   <PARAM id="legato" value="1"/>

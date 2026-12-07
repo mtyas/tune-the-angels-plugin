@@ -137,6 +137,8 @@ pub struct Angel {
     silent: usize,
     sleep_after: usize,
     sleeping: bool,
+    settle_left: usize,   // silent samples still to run so the tract reaches the next posture
+    last_syllable: usize,
     sub_phase: usize,
     // telemetry
     tele: VoiceTelemetry,
@@ -213,6 +215,8 @@ impl Angel {
             silent: 0,
             sleep_after: (SLEEP_AFTER * internal_rate) as usize,
             sleeping: true,
+            settle_left: 0,
+            last_syllable: 0,
             sub_phase: 0,
             tele,
             level_acc: 0.0,
@@ -311,10 +315,18 @@ impl Angel {
             }
         }
         self.engine.set_source(&src);
+        if self.sleeping {
+            self.request_settle();
+        }
     }
 
     pub fn set_lyrics(&mut self, l: &Lyrics) {
         self.singer.set_syllables(&l.syls);
+        self.last_syllable = 0;
+        if self.sleeping && self.mode == Mode::Sing {
+            self.singer.set_posture(&mut self.engine, 0);
+            self.request_settle();
+        }
     }
 
     /// # Safety
@@ -385,8 +397,6 @@ impl Angel {
     /// A note starts. `syllable`: lyric syllable / speech line to use (Sing, Speak).
     /// `gate`: the vowel's breath level (Vowel mode). Returns the syllable or line used (−1: none).
     pub fn note_on(&mut self, midi: f64, velocity: f64, gate: f64, syllable: i32, legato: bool) -> i32 {
-        // starting from silence: shape the mouth before the air arrives (see `settle`)
-        let from_silence = self.sleeping || (self.silent > 0 && !self.busy());
         self.wake();
         if self.mode == Mode::Sing {
             let idx = syllable.max(0) as usize;
@@ -394,9 +404,6 @@ impl Angel {
             if !melisma_held {
                 self.singer.set_posture(&mut self.engine, idx);
             }
-        }
-        if from_silence && self.mode != Mode::Speak {
-            self.settle();
         }
         match self.mode {
             Mode::Vowel => {
@@ -409,6 +416,7 @@ impl Angel {
             }
             Mode::Sing => {
                 let idx = syllable.max(0) as usize;
+                self.last_syllable = idx;
                 self.singer.breath_scale = 1.0;
                 self.singer.note_on(&mut self.engine, idx, midi, velocity, legato) as i32
             }
@@ -430,20 +438,24 @@ impl Angel {
         }
     }
 
-    /// Let the articulators reach their resting posture silently (nothing sounds: only called
-    /// when the angel is silent). A sleeping angel renders nothing, so its tract froze wherever
-    /// it was (fully closed before the first note): the mouth then moved while the first breath
-    /// came through, a pop on attack and a vowel drifting into place. ~24 ms of synthesis, in
-    /// the angel's own (parallel) render job; nothing is allocated.
-    fn settle(&mut self) {
-        let mut left = (SETTLE_SECONDS * self.internal_rate) as usize;
+    /// Let a silent angel's articulators reach the posture of its next note. A sleeping angel
+    /// renders nothing, so its tract would freeze wherever it was (fully closed before the first
+    /// note) and then move while the first breath came through: a pop on attack. The work is
+    /// spread over the idle blocks, never done at note-on (that spike caused dropouts).
+    fn settle_step(&mut self, host_samples: usize) {
+        let mut n = ((host_samples as f64 * self.step).ceil() as usize).min(self.settle_left);
+        self.settle_left -= n;
         let mut tmp = core::mem::take(&mut self.scratch);
-        while left > 0 {
-            let n = left.min(tmp.len());
-            self.engine.render(&mut tmp[..n]);
-            left -= n;
+        while n > 0 {
+            let m = n.min(tmp.len());
+            self.engine.render(&mut tmp[..m]);
+            n -= m;
         }
         self.scratch = tmp;
+    }
+
+    fn request_settle(&mut self) {
+        self.settle_left = (SETTLE_SECONDS * self.internal_rate) as usize;
     }
 
     /// Move the sounding note to a new pitch without a new syllable.
@@ -594,6 +606,10 @@ impl Angel {
             self.silent += out.len();
             if self.silent > self.sleep_after {
                 self.sleeping = true;
+                if self.mode == Mode::Sing {
+                    self.singer.set_posture(&mut self.engine, self.last_syllable + 1);
+                }
+                self.request_settle();
             }
         } else {
             self.silent = 0;
@@ -607,6 +623,9 @@ impl Angel {
     /// Render `out.len()` host-rate samples (mono).
     pub fn render(&mut self, out: &mut [f32]) {
         if self.sleeping {
+            if self.settle_left > 0 {
+                self.settle_step(out.len());
+            }
             out.fill(0.0);
             return;
         }

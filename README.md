@@ -18,7 +18,7 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
 - **Four physically modelled angels**: Balthazar (bass), Gabriel (tenor), Cassiel (alto) and Seraphina (soprano).
   - Every voice is synthesised from first principles; there are no samples.
   - Each angel has its own vowel, breath, purity, grace, body (femininity, youth), range, pan, detune and octave.
-- **Three modes**:
+- **Three modes**, switched from the top of every page (Vowel is the default):
   - **Sing** (one syllable per note, with lyrics).
   - **Vowel** (pure sustained vowels, which make great pads).
   - **Speak** (text to speech: each key speaks a line).

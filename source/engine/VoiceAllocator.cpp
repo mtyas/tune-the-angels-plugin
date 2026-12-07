@@ -445,9 +445,11 @@ void VoiceAllocator::noteOn (int channel, int key, float velocity, int64_t now, 
 
 void VoiceAllocator::releaseKey (int channel, int key, AllocEvents& out)
 {
-    if (isSorted())
-        sortedUpdate (out);
-    else if (cfg.mode == AllocMode::Unison)
+    // Releasing a key never re-sorts the choir: fingers never lift together, and re-sorting made
+    // the other angels slide around while a chord was dying away. Only the released key's angel
+    // stops (or takes over a held key nobody is singing); the sorted modes put the voices back in
+    // order at the next note-on.
+    if (cfg.mode == AllocMode::Unison)
         unisonUpdate (out);
     else if (const int a = angelForKey (channel, key); a >= 0)
         polyRelease (a, out);
@@ -487,7 +489,7 @@ void VoiceAllocator::setSustain (bool down, int64_t now, AllocEvents& out)
         }
     if (nr == 0)
         return;
-    if (isPoly())
+    if (cfg.mode != AllocMode::Unison)
         for (int r = 0; r < nr; ++r)
             releaseKey (released[(size_t) r].first, released[(size_t) r].second, out);
     else

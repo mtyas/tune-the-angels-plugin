@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Tipsy Carollers" category="Experimental" author="Matthew Tyas" comment="Low grace and purity: wobbly, raspy, merry.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="vibrato" value="70"/>
   <PARAM id="a1_grace" value="0.2"/>
   <PARAM id="a2_grace" value="0.25"/>

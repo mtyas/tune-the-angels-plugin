@@ -81,6 +81,8 @@ def main():
     for idx, (name, cat, comment, params, text) in enumerate(PRESETS):
         lines = [f'<?xml version="1.0" encoding="UTF-8"?>',
                  f'<TuneTheAngelsPreset name={quoteattr(name)} category={quoteattr(cat)} author="Matthew Tyas" comment={quoteattr(comment)}>']
+        if name != "Heavenly Choir":  # the one preset that follows the default (Vowel)
+            params = {"mode": SING, **params}
         for k, v in params.items():
             lines.append(f'  <PARAM id="{k}" value="{float(v):g}"/>')
         if text:

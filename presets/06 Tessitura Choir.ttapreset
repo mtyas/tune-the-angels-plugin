@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Tessitura Choir" category="Choir" author="Matthew Tyas" comment="Each note goes to the angel whose range suits it best.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="alloc" value="4"/>
   <PARAM id="rangeFold" value="1"/>
 </TuneTheAngelsPreset>

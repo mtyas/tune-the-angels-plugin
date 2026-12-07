@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Children's Choir" category="Experimental" author="Matthew Tyas" comment="Every angel gets a younger, smaller body.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="transpose" value="12"/>
   <PARAM id="a1_child" value="0.7"/>
   <PARAM id="a2_child" value="0.8"/>

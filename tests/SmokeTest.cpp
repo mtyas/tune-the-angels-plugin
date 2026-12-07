@@ -137,9 +137,33 @@ std::vector<Ev> scenario (const juce::String& name)
             e.push_back ({ 0.3 + i * 0.6, true, k, 110 });
             e.push_back ({ 0.3 + i * 0.6 + (i % 2 ? 0.25 : 0.55), false, k, 0 });
         }
+    else if (name == "human") // chords as fingers really play them: staggered on and off
+        for (int i = 0; i < 6; ++i)
+        {
+            int j = 0;
+            for (int k : prog[i % 4])
+            {
+                e.push_back ({ 0.3 + i * 1.6 + j * 0.011, true, k, 95 });
+                e.push_back ({ 0.3 + i * 1.6 + 0.8 + ((j * 3) % 4) * 0.055, false, k, 0 });
+                ++j;
+            }
+        }
+    else if (name == "layer") // notes added one by one, then released one by one
+    {
+        const int keys[] = { 60, 55, 67, 48 };
+        for (int r = 0; r < 2; ++r)
+            for (int j = 0; j < 4; ++j)
+            {
+                e.push_back ({ 0.3 + r * 4.6 + j * 0.45, true, keys[j], 100 });
+                e.push_back ({ 0.3 + r * 4.6 + 2.2 + j * 0.45, false, keys[j], 0 });
+            }
+    }
     std::sort (e.begin(), e.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t || (a.t == b.t && ! a.on && b.on); });
     return e;
 }
+
+double worstBlockMs = 0, totalBlockMs = 0;
+long nBlocks = 0;
 
 void renderScenario (TuneTheAngelsProcessor& p, const std::vector<Ev>& evs, double seconds, const juce::File& out)
 {
@@ -157,7 +181,12 @@ void renderScenario (TuneTheAngelsProcessor& p, const std::vector<Ev>& evs, doub
             midi.addEvent (e.on ? juce::MidiMessage::noteOn (1, e.key, (juce::uint8) e.vel) : juce::MidiMessage::noteOff (1, e.key), off);
         }
         buf.clear();
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
         p.processBlock (buf, midi);
+        const auto took = juce::Time::getMillisecondCounterHiRes() - t0;
+        worstBlockMs = std::max (worstBlockMs, took);
+        totalBlockMs += took;
+        ++nBlocks;
         for (int c = 0; c < 2; ++c)
             all.copyFrom (c, pos, buf, c, 0, kBlock);
         if ((pos / kBlock) % 16 == 0)
@@ -190,13 +219,17 @@ void runRenders (const juce::File& dir)
         {
             setParam (p, "mode", (float) mode);
             pumpMessages (300);
-            for (auto name : { "staccato", "legato", "repeat", "roll", "single" })
+            for (auto name : { "staccato", "legato", "repeat", "roll", "single", "human", "layer" })
             {
                 const auto tag = juce::String (mode == 0 ? "vowel" : "sing") + "_" + name + (fx ? "_fx" : "_dry");
                 if (only.isNotEmpty() && ! tag.contains (only))
                     continue;
                 renderScenario (p, scenario (name), 10.0, dir.getChildFile (tag + ".wav"));
                 std::printf ("rendered %s\n", tag.toRawUTF8());
+                std::printf ("   block mean %.2f ms, worst %.2f ms (budget %.2f)", totalBlockMs / (double) nBlocks, worstBlockMs, 1000.0 * kBlock / kRate);
+                std::puts ("");
+                worstBlockMs = totalBlockMs = 0;
+                nBlocks = 0;
                 juce::MidiBuffer off;
                 off.addEvent (juce::MidiMessage::allSoundOff (1), 0);
                 render (p, 0.1, off);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 — 2026-12-07
+
+- **Fewer clicks and glitches.**
+  - Releasing a chord no longer makes the other angels slide to new notes while it dies away (Choir order and Choir spread). Releasing a key now stops only that angel; the order is restored at the next note.
+  - Fixed audio-thread spikes at note-on (introduced in 1.0.1) that could cause dropouts with small buffers.
+- **Vowel / Sing / Speak** is now on screen on every page, and **Vowel** is the default.
+
 ## 1.0.2 — 2026-12-07
 
 - **Fixed: no sound on the main output.** Hosts that enable every plugin output (even on a stereo track) got a silent main mix, because each angel was moved to its direct output. The main output now always carries the full mix, and the direct outputs are dry copies of each angel.

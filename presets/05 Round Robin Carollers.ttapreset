@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <TuneTheAngelsPreset name="Round Robin Carollers" category="Choir" author="Matthew Tyas" comment="Each new note goes to the next angel: lively counterpoint from block chords.">
+  <PARAM id="mode" value="1"/>
   <PARAM id="alloc" value="2"/>
   <PARAM id="lyricAdvance" value="2"/>
   <PARAM id="reverbLevel" value="5"/>
