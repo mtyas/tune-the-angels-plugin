@@ -115,7 +115,7 @@ void MidiLearn::fromValueTree (const juce::ValueTree& t)
 
 bool MidiLearn::messageTick()
 {
-    std::pair<int, int> got;
+    Caught got {};
     bool changed = false;
     while (caught.pop (got))
     {

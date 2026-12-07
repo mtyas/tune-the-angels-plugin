@@ -53,7 +53,8 @@ private:
     std::array<Slot, 128> slots; // by CC number
 
     std::atomic<int> learning { -1 }; // param index being learned
-    SpscQueue<std::pair<int, int>, 16> caught; // (cc, channel)
+    struct Caught { int first, second; }; // (cc, channel); trivially copyable, unlike std::pair
+    SpscQueue<Caught, 16> caught;
     juce::MidiBuffer scratch;
 
     int indexOf (const juce::String& id) const;
