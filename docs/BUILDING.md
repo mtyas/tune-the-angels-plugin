@@ -36,6 +36,8 @@ cmake --build build --config Release --parallel
 
 The plugins end up in `build/TuneTheAngels_artefacts/Release/` (VST3, Standalone, AU, LV2) and in `build/TuneTheAngels_artefacts/Release/CLAP/` (CLAP).
 
+On a Linux machine without a display (a server or CI), run the build under a virtual one: `xvfb-run -a cmake --build build --config Release`. The LV2 step loads the plugin, which needs a display.
+
 ### Options
 
 | Option | Default | Meaning |
