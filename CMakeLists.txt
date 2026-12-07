@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TuneTheAngels VERSION 1.0.0 LANGUAGES C CXX)
+project(TuneTheAngels VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -50,6 +50,9 @@ endif()
 set(TTA_EXTRA_ARGS)
 if(WIN32 AND TTA_HAVE_WEBVIEW2)
     list(APPEND TTA_EXTRA_ARGS NEEDS_WEBVIEW2 TRUE)
+endif()
+if(UNIX AND NOT APPLE)
+    list(APPEND TTA_EXTRA_ARGS NEEDS_WEB_BROWSER TRUE) # links gtk + webkit2gtk via pkg-config
 endif()
 
 juce_add_plugin(TuneTheAngels
