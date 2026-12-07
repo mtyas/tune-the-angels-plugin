@@ -228,7 +228,7 @@ All parameters can also be automated from the host.
 
 ## Outputs and routing
 
-The plugin has one main stereo output and **four optional stereo direct outputs**, one per angel. Enable them in your host's output or bus configuration. An angel routed to its direct output leaves the main mix, so you can process each voice separately. The cathedral reverb and master bus stay on the main output.
+The plugin has one main stereo output and **four optional stereo direct outputs**, one per angel. Enable them in your host's output or bus configuration. Each direct output is a dry copy of one angel, taken before the ensemble, cathedral reverb and master bus. The main output always carries the full mix, so it never goes silent when your host enables the extra outputs. To process the voices separately and rebuild the mix yourself, mute or disconnect the main output in your host.
 
 ## Performance tips
 

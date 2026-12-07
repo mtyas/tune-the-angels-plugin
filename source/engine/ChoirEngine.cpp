@@ -893,7 +893,8 @@ void ChoirEngine::processChunk (float* L, float* R, int n, const HostInfo& host,
         const float gl = panL[(size_t) a], gr = panR[(size_t) a];
         if (auto* ab = aux[(size_t) a])
         {
-            // direct out: the angel leaves the main mix for its own bus
+            // direct out: a dry copy of this angel on its own bus. It stays in the main mix too,
+            // because many hosts enable every bus even when only the main one is routed.
             auto* al = ab->getWritePointer (0, auxOffset);
             auto* ar = ab->getNumChannels() > 1 ? ab->getWritePointer (1, auxOffset) : nullptr;
             for (int i = 0; i < n; ++i)
@@ -902,7 +903,6 @@ void ChoirEngine::processChunk (float* L, float* R, int n, const HostInfo& host,
                 if (ar != nullptr)
                     ar[i] = b[i] * gr;
             }
-            continue;
         }
         for (int i = 0; i < n; ++i)
         {

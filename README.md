@@ -49,7 +49,7 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
   - Expression (CC11), sustain (CC64) and soft pedal (CC67).
   - Transpose, fine tune and A4 (415–466 Hz).
   - Range folding.
-- Optional **per-angel direct outputs** (four extra stereo buses).
+- Optional **per-angel direct outputs** (four extra stereo buses, dry), alongside the full main mix.
 
 ### Sound
 - **Cathedral reverb** in 13 stages, from a dry chapel to an infinite cathedral. It uses convolution, with shimmer.

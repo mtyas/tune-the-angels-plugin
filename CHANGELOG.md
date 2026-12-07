@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2 — 2026-12-07
+
+- **Fixed: no sound on the main output.** Hosts that enable every plugin output (even on a stereo track) got a silent main mix, because each angel was moved to its direct output. The main output now always carries the full mix, and the direct outputs are dry copies of each angel.
+
 ## 1.0.1 — 2026-12-06
 
 - **Smoother attacks and releases.** In Sing mode the mouth now takes the vowel's shape before the air arrives, and holds it while a note fades out. Before, the mouth snapped open at the start of a note and closed while the voice was still sounding, which made an unnatural click, or "mouth" noise. A voice starting from silence also settles its vocal tract before it sounds.

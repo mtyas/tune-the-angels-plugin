@@ -412,6 +412,37 @@ static void runTests()
             CHECK (peak > 0.005f);
         }
 
+        std::printf ("direct outputs enabled: the main mix still carries the choir\n");
+        {
+            p.releaseResources();
+            CHECK (p.enableAllBuses());
+            p.setRateAndBufferSizeDetails (kRate, kBlock);
+            p.prepareToPlay (kRate, kBlock);
+            pumpMessages (200);
+            const int channels = p.getTotalNumOutputChannels();
+            CHECK (channels == 10);
+            setParam (p, "mode", 0.0f);
+            setParam (p, "alloc", 0.0f);
+            setParam (p, "reverbMix", 0.0f); // dry, so only the voices can reach the main mix
+            pumpMessages (100);
+            juce::AudioBuffer<float> b (channels, kBlock);
+            juce::MidiBuffer m = chord ({ 48, 55, 64, 72 });
+            std::array<float, 10> peak {};
+            for (int i = 0; i < 300; ++i)
+            {
+                b.clear();
+                p.processBlock (b, m);
+                m.clear();
+                for (int c = 0; c < channels && c < 10; ++c)
+                    peak[(size_t) c] = std::max (peak[(size_t) c], b.getMagnitude (c, 0, kBlock));
+            }
+            std::printf ("   main %.3f %.3f | direct %.3f %.3f %.3f %.3f\n", peak[0], peak[1], peak[2], peak[4], peak[6], peak[8]);
+            CHECK (peak[0] > 0.01f);
+            CHECK (peak[1] > 0.01f);
+            for (int a = 0; a < 4; ++a)
+                CHECK (std::max (peak[(size_t) (2 + 2 * a)], peak[(size_t) (3 + 2 * a)]) > 0.01f);
+        }
+
         std::printf ("shutdown\n");
         p.releaseResources();
         const auto td = juce::Time::getMillisecondCounterHiRes();
