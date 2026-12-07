@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4 — 2026-12-07
+
+- **Fixed: crackles in Vowel mode** when moving a singer's controls, the mod wheel or aftertouch, on any note not played at exactly full breath.
+- **Fixed: freeze when choosing French** (also with Auto, on speech text containing French accents).
+
 ## 1.0.3 — 2026-12-07
 
 - **Fewer clicks and glitches.**

@@ -6,6 +6,7 @@
 use core::ptr::NonNull;
 
 use chimera::anatomy::human::{ArticKey, ArticPatch, BodyMix};
+use chimera::control::score::{Gesture, Targets};
 use chimera::engine::{Engine, SUB_BLOCK};
 use chimera::math::midi_to_hz;
 use chimera::voice::human_voice::{HumanVoice, SourcePatch, VoiceTelemetry};
@@ -314,7 +315,7 @@ impl Angel {
                 self.engine.set_artic(&p, None);
             }
         }
-        self.engine.set_source(&src);
+        self.set_source(&src);
         if self.sleeping {
             self.request_settle();
         }
@@ -369,7 +370,7 @@ impl Angel {
         }
         let [pm, ba, va] = self.expr_now;
         let depth = if self.mode == Mode::Vowel { self.tune.vibrato_depth + va } else { va };
-        self.engine.set_source(&SourcePatch {
+        self.set_source(&SourcePatch {
             pressure: Some(self.tune.pressure * pm),
             brightness: Some((self.tune.brightness + ba).clamp(0.0, 1.0)),
             vibrato_depth: Some(depth),
@@ -378,6 +379,30 @@ impl Angel {
         if done {
             self.expr_moving = false;
         }
+    }
+
+    /// Every source change goes through here. With nothing scheduled (the normal state in Vowel
+    /// mode), CHIMERA resets the vocal effort to the full-breath value on each change, ignoring how
+    /// open the breath gate is, and its next control step puts it back: a click for every step of a
+    /// knob, the mod wheel, aftertouch or a new pitch. While anything is scheduled it leaves the
+    /// effort to the control step, so keep one gesture that targets nothing and never starts.
+    fn set_source(&mut self, patch: &SourcePatch) {
+        if self.engine.score().size() == 0 {
+            let never = Gesture {
+                t0: 1e12,
+                t1: 2e12,
+                ramp_in: 0.0,
+                ramp_out: 0.0,
+                strength: 0.0,
+                targets: Targets::default(),
+                speed: None,
+                release_hold: None,
+                label: None,
+                tag: None,
+            };
+            self.engine.schedule(&[never], 0.0, false);
+        }
+        self.engine.set_source(patch);
     }
 
     fn wake(&mut self) {
@@ -410,7 +435,7 @@ impl Angel {
                 let was_held = self.n_keys > 0;
                 self.push_key(midi);
                 let glide = if legato && was_held { self.glide.max(0.015) } else { 0.008 };
-                self.engine.set_source(&SourcePatch { f0: Some(midi_to_hz(midi)), glide: Some(glide), ..Default::default() });
+                self.set_source(&SourcePatch { f0: Some(midi_to_hz(midi)), glide: Some(glide), ..Default::default() });
                 self.vowel_gate(gate.clamp(0.0, 1.5));
                 -1
             }
@@ -466,7 +491,7 @@ impl Angel {
                 if let Some(k) = self.keys[..self.n_keys].iter_mut().rev().find(|k| (**k - from).abs() < 1e-6) {
                     *k = to;
                 }
-                self.engine.set_source(&SourcePatch { f0: Some(midi_to_hz(to)), glide: Some(self.glide.max(0.015)), ..Default::default() });
+                self.set_source(&SourcePatch { f0: Some(midi_to_hz(to)), glide: Some(self.glide.max(0.015)), ..Default::default() });
             }
             Mode::Sing => self.singer.retarget(&mut self.engine, to),
             Mode::Speak => {
@@ -500,7 +525,7 @@ impl Angel {
                 self.remove_key(midi);
                 if self.n_keys > 0 {
                     let last = self.keys[self.n_keys - 1];
-                    self.engine.set_source(&SourcePatch { f0: Some(midi_to_hz(last)), glide: Some(self.glide.max(0.015)), ..Default::default() });
+                    self.set_source(&SourcePatch { f0: Some(midi_to_hz(last)), glide: Some(self.glide.max(0.015)), ..Default::default() });
                 } else {
                     self.vowel_gate(0.0);
                 }

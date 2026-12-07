@@ -198,6 +198,77 @@ void renderScenario (TuneTheAngelsProcessor& p, const std::vector<Ev>& evs, doub
     w->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
 }
 
+// A held chord while one control moves between 2 s and 4 s, as a knob drag or the mod wheel would.
+void renderControls (TuneTheAngelsProcessor& p, const juce::File& dir)
+{
+    for (auto what : { "none", "vowel", "breath", "purity", "grace", "volume", "wheel" })
+    {
+        juce::AudioBuffer<float> all (2, (int) (6.0 * kRate));
+        all.clear();
+        // TTA_BLOCK: fixed host block size; 0 = random 1..96, as hosts that split at automation do
+        const int fixed = juce::SystemStats::getEnvironmentVariable ("TTA_BLOCK", "256").getIntValue();
+        juce::Random rnd (7);
+        double worst = 0, total = 0;
+        int n = 0, lastCc = -1;
+        for (int pos = 0, len = 0; pos + 512 <= all.getNumSamples(); pos += len)
+        {
+            len = fixed > 0 ? fixed : 1 + rnd.nextInt (96);
+            juce::AudioBuffer<float> buf (2, len);
+            const double t = pos / kRate;
+            juce::MidiBuffer midi;
+            if (pos == 0)
+                midi = chord ({ 48, 55, 64, 72 });
+            if (t >= 2.0 && t < 4.0)
+            {
+                const auto x = (float) (0.5 + 0.5 * std::sin ((t - 2.0) * juce::MathConstants<double>::twoPi));
+                const juce::String w (what);
+                if (w == "wheel")
+                    for (int off = 0; off < len; off += 64)
+                    {
+                        const int cc = juce::roundToInt (x * 127.0f);
+                        if (cc != lastCc)
+                            midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, lastCc = cc), off);
+                    }
+                else if (w != "none")
+                    for (int a = 1; a <= 4; ++a)
+                    {
+                        const auto id = "a" + juce::String (a) + "_" + (w == "volume" ? juce::String ("vol") : w);
+                        if (auto* prm = p.apvts.getParameter (id))
+                            prm->setValueNotifyingHost (0.35f + 0.4f * x);
+                    }
+            }
+            buf.clear();
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            p.processBlock (buf, midi);
+            const auto took = juce::Time::getMillisecondCounterHiRes() - t0;
+            worst = std::max (worst, took);
+            total += took;
+            ++n;
+            for (int c = 0; c < 2; ++c)
+                all.copyFrom (c, pos, buf, c, 0, len);
+            if (n % 64 == 0)
+                pumpMessages (1);
+        }
+        auto out = dir.getChildFile (juce::String ("ctl_") + what + ".wav");
+        out.deleteFile();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> wr (wav.createWriterFor (new juce::FileOutputStream (out), kRate, 2, 32, {}, 0));
+        wr->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
+        std::printf ("ctl %s: cpu %.0f%% of real time, block mean %.3f ms, worst %.2f ms", what, total / 60.0, total / n, worst);
+        std::puts ("");
+        juce::MidiBuffer off;
+        off.addEvent (juce::MidiMessage::allSoundOff (1), 0);
+        off.addEvent (juce::MidiMessage::controllerEvent (1, 1, 0), 1);
+        render (p, 0.1, off);
+        onMessageThread ([&] { p.presets.initialise(); });
+        setParam (p, "reverbMix", 0.0f);
+        setParam (p, "shimmer", 0.0f);
+        setParam (p, "ensemble", 0.0f);
+        setParam (p, "mode", 0.0f);
+        render (p, 2.0);
+    }
+}
+
 void runRenders (const juce::File& dir)
 {
     std::unique_ptr<TuneTheAngelsProcessor> proc;
@@ -210,6 +281,17 @@ void runRenders (const juce::File& dir)
         onMessageThread ([&] { p.setText ("lyrics", lyr); });
     pumpMessages (800);
     const auto only = juce::SystemStats::getEnvironmentVariable ("TTA_RENDER_ONLY", {});
+    if (only == "ctl")
+    {
+        setParam (p, "reverbMix", 0.0f);
+        setParam (p, "shimmer", 0.0f);
+        setParam (p, "ensemble", 0.0f);
+        setParam (p, "mode", 0.0f);
+        pumpMessages (300);
+        renderControls (p, dir);
+        onMessageThread ([&] { proc.reset(); });
+        return;
+    }
     for (int fx = 0; fx < 2; ++fx)
     {
         setParam (p, "reverbMix", fx ? 1.0f : 0.0f);

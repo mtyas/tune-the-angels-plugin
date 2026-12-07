@@ -385,7 +385,6 @@ pub struct Speech {
 
 pub fn make_speech(text: &str, lang: Lang, female: f64, child: f64, rate: f64) -> Speech {
     let body = BodyMix::new(female, child);
-    let f = front().lock().unwrap_or_else(|e| e.into_inner());
     let mut lines = Vec::new();
     let mut texts = Vec::new();
     let mut durations = Vec::new();
@@ -411,6 +410,8 @@ pub fn make_speech(text: &str, lang: Lang, female: f64, child: f64, rate: f64) -
                 vec![PhraseInput { segments, intonation: Some(Intonation::Statement), pause: Some(0.3) }]
             }
         } else {
+            // lock only here: `parse_lyrics` (French) takes the same, non re-entrant, lock
+            let f = front().lock().unwrap_or_else(|e| e.into_inner());
             f.g2p.to_phrases(line).into_iter().map(|p| PhraseInput { segments: p.segments, intonation: Some(p.intonation), pause: Some(p.pause) }).collect()
         };
         if phrases.is_empty() {
@@ -427,6 +428,24 @@ pub fn make_speech(text: &str, lang: Lang, female: f64, child: f64, rate: f64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// French speech once re-locked the front end it already held: the plugin froze.
+    #[test]
+    fn french_speech_does_not_deadlock() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for lang in [Lang::French, Lang::Auto, Lang::Turkish, Lang::Finnish, Lang::English] {
+                let s = make_speech("Il est né le divin enfant
+Glory to God", lang, 0.0, 0.0, 1.0);
+                assert!(!s.lines.is_empty());
+                let l = make_lyrics("Glo - - - ri-a in ex-cel-sis De-o
+Çà l'été - - œuvre", lang);
+                assert!(!l.syls.is_empty());
+            }
+            let _ = tx.send(());
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(20)).is_ok(), "text front end hung or panicked");
+    }
 
     #[test]
     fn hyphens_overrides_and_melisma() {
