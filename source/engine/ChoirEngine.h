@@ -12,6 +12,7 @@
 #include "../dsp/FestiveSynth.h"
 #include "../dsp/MasterBus.h"
 #include "HarmonyDetector.h"
+#include "MpeZones.h"
 #include "TextBank.h"
 #include "VoiceAllocator.h"
 #include "WorkerPool.h"
@@ -40,6 +41,8 @@ struct StageSnapshot
     uint32_t lyricsGeneration = 0;
     int mode = 1, reverbLevel = 0, alloc = 0;
     bool fun = false, backingActive = false;
+    bool mpe = false;          // MPE is in effect
+    int mpeLower = 0, mpeUpper = 0; // member channels per zone
     float cpu = 0, compGr = 0, peakL = 0, peakR = 0;
     double internalRate = 0;
 };
@@ -153,6 +156,12 @@ private:
         bool tuneValid = false;
         double pitchOffset = 0;
         float polyPress = 0;
+        double bendSemis = 0;  // bend last sent to the core, in semitones
+        // MPE: once its key is released the angel stops following its channel, which the
+        // controller is about to give to a new note; its release keeps the last expression.
+        bool detached = false;
+        float frozenExpr = 1;
+        float slide = 0, slideSmoothed = 0; // CC74, -1..1 around the centre
         Biquad hp, body, deHarsh, lp;
         Smoothed gain;
         std::vector<float> buf;
@@ -160,8 +169,13 @@ private:
     };
     std::array<AngelRt, kAngels> rt;
 
-    std::array<float, 17> chanBend {}, chanMod {}, chanPress {}, chanBreath {}, chanExpr {};
+    std::array<float, 17> chanBend {}, chanMod {}, chanPress {}, chanBreath {}, chanExpr {}, chanSlide {};
     bool softPedal = false;
+
+    // MPE
+    MpeZones zones;
+    bool mpeOn = false, bendDirty = true;
+    float lastBendRange = -1, lastMpeBendRange = -1;
 
     // lyric cursor
     int cursor = -1, forcedNext = -1;
@@ -220,12 +234,18 @@ private:
 
     void drainCommands() noexcept;
     void applyAngelSet() noexcept;
-    void readParams (int offset) noexcept;
+    void readParams (int chunk) noexcept;
     void handleMidi (const juce::MidiMessage&, int offset) noexcept;
     void emitAlloc (int offset, int newChannel, int newKey) noexcept;
     void push (int angel, const AEv&) noexcept;
     void pushExpression (int angel, int offset) noexcept;
     void pushBend (int angel, int offset) noexcept;
+    bool follows (int angel, int channel) const noexcept;
+    double bendSemitones (int channel) const noexcept;
+    float zoneValue (const std::array<float, 17>&, int channel) const noexcept;
+    float exprGain (int angel) const noexcept;
+    void detach (int angel) noexcept;
+    void resetChannel (int channel) noexcept;
     int nextSyllable (int angel, int offset) noexcept;
     int peekNextSyllable (int angel) const noexcept;
     int itemCount() const noexcept;

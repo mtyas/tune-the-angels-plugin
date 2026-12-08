@@ -17,6 +17,10 @@ namespace pid
     inline constexpr const char* chordWindow = "chordWindow";
     inline constexpr const char* lyricAdvance = "lyricAdvance";
     inline constexpr const char* bendRange = "bendRange";
+    inline constexpr const char* mpe = "mpe";
+    inline constexpr const char* mpeBendRange = "mpeBendRange";
+    inline constexpr const char* slideTarget = "slideTarget";
+    inline constexpr const char* slideAmt = "slideAmt";
     inline constexpr const char* vibrato = "vibrato";
     inline constexpr const char* modVibrato = "modVibrato";
     inline constexpr const char* pressureAmt = "pressureAmt";
@@ -81,6 +85,11 @@ const juce::StringArray& allocDescriptions();
 const juce::StringArray& stealNames();
 const juce::StringArray& advanceNames();
 const juce::StringArray& reverbStageNames();
+const juce::StringArray& mpeNames();
+const juce::StringArray& slideNames();
+
+/** Settings that describe the player's controller rather than the sound (MPE): presets leave them alone. */
+bool isControllerSetting (const juce::String& paramId);
 
 struct AngelInfo
 {
@@ -104,7 +113,7 @@ struct ParamRefs
 
     std::atomic<float>* get (const juce::String& id) const;
 
-    std::atomic<float>*mode, *alloc, *steal, *legato, *glide, *chordWindow, *lyricAdvance, *bendRange, *vibrato, *modVibrato,
+    std::atomic<float>*mode, *alloc, *steal, *legato, *glide, *chordWindow, *lyricAdvance, *bendRange, *mpe, *mpeBendRange, *slideTarget, *slideAmt, *vibrato, *modVibrato,
         *pressureAmt, *velSens, *keyswitch, *ksBase, *rangeFold, *speechRate, *transpose, *fineTune, *a4, *brilliance, *quality,
         *multicore, *masterVol, *width, *reverbLevel, *reverbMix, *shimmer, *ensemble, *warmth, *silk, *comp, *limiter, *experience, *bloom, *growth, *harmonyFx,
         *festiveVol, *backing, *backingVol;

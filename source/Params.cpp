@@ -71,6 +71,20 @@ const juce::StringArray& reverbStageNames()
     return s;
 }
 
+const juce::StringArray& mpeNames()
+{
+    static const juce::StringArray s { "Off", "Auto (when the controller announces MPE)", "On" };
+    return s;
+}
+
+const juce::StringArray& slideNames()
+{
+    static const juce::StringArray s { "Vowel (brightness for lyrics/speech)", "Brightness", "Off" };
+    return s;
+}
+
+bool isControllerSetting (const juce::String& id) { return id == pid::mpe || id == pid::mpeBendRange; }
+
 const std::array<AngelInfo, kAngels>& angelInfos()
 {
     static const std::array<AngelInfo, kAngels> a { {
@@ -144,6 +158,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     perf->addChild (std::make_unique<APF> (id (pid::chordWindow), "Chord window", juce::NormalisableRange<float> (0.0f, 120.0f), 40.0f, ms()));
     perf->addChild (std::make_unique<APC> (id (pid::lyricAdvance), "Lyric advance", advanceNames(), 0));
     perf->addChild (std::make_unique<API> (id (pid::bendRange), "Pitch bend range", 0, 24, 2));
+    perf->addChild (std::make_unique<APC> (id (pid::mpe), "MPE", mpeNames(), (int) MpeMode::Auto));
+    perf->addChild (std::make_unique<API> (id (pid::mpeBendRange), "MPE note bend range", 1, 96, 48));
+    perf->addChild (std::make_unique<APC> (id (pid::slideTarget), "MPE slide (CC74)", slideNames(), (int) SlideTarget::Vowel));
+    perf->addChild (std::make_unique<APF> (id (pid::slideAmt), "MPE slide amount", juce::NormalisableRange<float> (0.0f, 1.0f), 0.6f, percent()));
     perf->addChild (std::make_unique<APF> (id (pid::vibrato), "Sung vibrato", juce::NormalisableRange<float> (0.0f, 100.0f), 35.0f, unit ("c", 0)));
     perf->addChild (std::make_unique<APF> (id (pid::modVibrato), "Mod wheel vibrato", juce::NormalisableRange<float> (0.0f, 100.0f), 40.0f, unit ("c", 0)));
     perf->addChild (std::make_unique<APF> (id (pid::pressureAmt), "Pressure/breath amount", juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent()));
@@ -223,6 +241,10 @@ ParamRefs::ParamRefs (juce::AudioProcessorValueTreeState& s) : state (s)
     chordWindow = g (pid::chordWindow);
     lyricAdvance = g (pid::lyricAdvance);
     bendRange = g (pid::bendRange);
+    mpe = g (pid::mpe);
+    mpeBendRange = g (pid::mpeBendRange);
+    slideTarget = g (pid::slideTarget);
+    slideAmt = g (pid::slideAmt);
     vibrato = g (pid::vibrato);
     modVibrato = g (pid::modVibrato);
     pressureAmt = g (pid::pressureAmt);

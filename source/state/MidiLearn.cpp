@@ -147,6 +147,12 @@ void MidiLearn::process (juce::MidiBuffer& midi) noexcept
             continue;
         }
         const int cc = msg.getControllerNumber();
+        // RPN/NRPN plumbing (pitch-bend range, MPE configuration) is never a knob: leave it to the engine
+        if (cc == 6 || cc == 38 || (cc >= 96 && cc <= 101))
+        {
+            scratch.addEvent (msg, md.samplePosition);
+            continue;
+        }
         if (learning.load() >= 0 && cc != 64 && cc < 120)
         {
             caught.push ({ cc, msg.getChannel() });

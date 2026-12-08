@@ -409,6 +409,76 @@ static void runTests()
             render (p, 0.2, up);
         }
 
+        std::printf ("mpe: per-note bend on member channels, master bend on top\n");
+        {
+            setParam (p, "mode", 0.0f);  // Vowel
+            setParam (p, "alloc", 2.0f); // round robin
+            setParam (p, "mpe", 2.0f);   // On
+            setParam (p, "mpeBendRange", 12.0f);
+            setParam (p, "bendRange", 2.0f);
+            pumpMessages (20);
+            tta::StageSnapshot snap;
+            auto pitchOfKey = [&] (int key) {
+                for (const auto& a : snap.angels)
+                    if (a.voiced && a.key == key)
+                        return (double) a.pitch;
+                return -1.0;
+            };
+
+            juce::MidiBuffer m;
+            m.addEvent (juce::MidiMessage::pitchWheel (2, 8192), 0);
+            m.addEvent (juce::MidiMessage::pitchWheel (3, 8192), 0);
+            m.addEvent (juce::MidiMessage::noteOn (2, 60, (juce::uint8) 100), 1);
+            m.addEvent (juce::MidiMessage::noteOn (3, 64, (juce::uint8) 100), 2);
+            m.addEvent (juce::MidiMessage::pitchWheel (2, 8192 + 4096), 10); // +6 semitones on note 60 only
+            m.addEvent (juce::MidiMessage::controllerEvent (3, 74, 127), 11);
+            m.addEvent (juce::MidiMessage::channelPressureChange (3, 100), 12);
+            s = render (p, 0.5, m);
+            CHECK (s.finite);
+            CHECK (s.peak > 0.005f);
+            CHECK (p.engine.readSnapshot (snap));
+            CHECK (snap.mpe);
+            CHECK (std::abs (pitchOfKey (60) - 66.0) < 0.05);
+            CHECK (std::abs (pitchOfKey (64) - 64.0) < 0.05);
+
+            juce::MidiBuffer master;
+            master.addEvent (juce::MidiMessage::pitchWheel (1, 0), 0); // master: -2 semitones for everyone
+            render (p, 0.2, master);
+            CHECK (p.engine.readSnapshot (snap));
+            CHECK (std::abs (pitchOfKey (60) - 64.0) < 0.05);
+            CHECK (std::abs (pitchOfKey (64) - 62.0) < 0.05);
+
+            // note 60 ends and the controller reuses its channel: the released angel must not follow
+            juce::MidiBuffer reuse;
+            reuse.addEvent (juce::MidiMessage::noteOff (2, 60), 0);
+            reuse.addEvent (juce::MidiMessage::pitchWheel (2, 16383), 1);
+            reuse.addEvent (juce::MidiMessage::noteOn (2, 67, (juce::uint8) 100), 2);
+            render (p, 0.2, reuse);
+            CHECK (p.engine.readSnapshot (snap));
+            CHECK (std::abs (pitchOfKey (67) - (67.0 + 12.0 - 2.0)) < 0.05);
+            CHECK (std::abs (pitchOfKey (64) - 62.0) < 0.05);
+
+            // RPN 0 from the controller overrides the note range
+            juce::MidiBuffer rpn;
+            rpn.addEvent (juce::MidiMessage::controllerEvent (2, 101, 0), 0);
+            rpn.addEvent (juce::MidiMessage::controllerEvent (2, 100, 0), 1);
+            rpn.addEvent (juce::MidiMessage::controllerEvent (2, 6, 24), 2);
+            render (p, 0.2, rpn);
+            CHECK (p.engine.readSnapshot (snap));
+            CHECK (std::abs (pitchOfKey (67) - (67.0 + 24.0 - 2.0)) < 0.05);
+
+            juce::MidiBuffer off;
+            for (int c = 1; c <= 16; ++c)
+            {
+                off.addEvent (juce::MidiMessage::allNotesOff (c), 0);
+                off.addEvent (juce::MidiMessage::controllerEvent (c, 121, 0), 0);
+            }
+            render (p, 0.2, off);
+            setParam (p, "mpe", 1.0f);
+            setParam (p, "mode", 1.0f);
+            setParam (p, "alloc", 0.0f);
+        }
+
         std::printf ("fun mode with every harmony effect\n");
         setParam (p, "experience", 0.0f);
         setParam (p, "backing", 1.0f);

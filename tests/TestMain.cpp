@@ -4,6 +4,7 @@
 #include <string>
 
 #include "engine/HarmonyDetector.h"
+#include "engine/MpeZones.h"
 #include "engine/VoiceAllocator.h"
 
 using namespace tta;
@@ -224,6 +225,62 @@ static void testHarmony()
     CHECK (std::string (noteName (7)) == "G");
 }
 
+static bool sendRpn (MpeZones& z, int ch, int number, int value)
+{
+    MpeZones::Rpn r;
+    z.controller (ch, 101, number >> 7, r);
+    z.controller (ch, 100, number & 127, r);
+    if (! z.controller (ch, 6, value, r))
+        return false;
+    z.applyRpn (r);
+    return true;
+}
+
+static void testMpeZones()
+{
+    std::printf ("mpe zones\n");
+    MpeZones z;
+    // default: lower zone, every channel
+    CHECK (! z.wasConfigured());
+    CHECK (z.isMaster (1));
+    CHECK (z.isMember (2) && z.isMember (16));
+    CHECK (z.masterOf (9) == 1);
+    CHECK (z.memberBendRange (MpeZones::kLower) == -1);
+
+    // RPN 0 on a member channel sets the zone's note range, on the master the master range
+    CHECK (sendRpn (z, 3, 0, 24));
+    CHECK (z.memberBendRange (MpeZones::kLower) == 24);
+    CHECK (sendRpn (z, 1, 0, 12));
+    CHECK (z.masterBendRange (MpeZones::kLower) == 12);
+
+    // NRPN data is not an RPN
+    MpeZones::Rpn r;
+    z.controller (2, 99, 0, r);
+    z.controller (2, 98, 0, r);
+    CHECK (! z.controller (2, 6, 40, r));
+
+    // MCM: lower zone of 7, then an upper zone of 7; bend ranges reset
+    CHECK (sendRpn (z, 1, 6, 7));
+    CHECK (z.wasConfigured());
+    CHECK (z.memberBendRange (MpeZones::kLower) == -1);
+    CHECK (z.isMember (8) && ! z.isMember (9));
+    CHECK (z.zoneOf (12) == -1);
+    CHECK (sendRpn (z, 16, 6, 7));
+    CHECK (z.isMaster (16) && z.isMember (9) && z.isMember (15));
+    CHECK (z.masterOf (9) == 16 && z.masterOf (8) == 1);
+
+    // an upper zone that overlaps shrinks the lower one
+    CHECK (sendRpn (z, 16, 6, 10));
+    CHECK (z.memberCount (MpeZones::kLower) == 4);
+    CHECK (z.masterOf (6) == 16 && z.masterOf (5) == 1);
+
+    // zone off
+    CHECK (sendRpn (z, 1, 6, 0));
+    CHECK (z.zoneOf (2) == -1 && z.memberCount (MpeZones::kUpper) == 10);
+    CHECK (sendRpn (z, 16, 6, 0));
+    CHECK (! z.anyZone());
+}
+
 int main()
 {
     testChoirOrder();
@@ -234,6 +291,7 @@ int main()
     testRangeFold();
     testSustain();
     testHarmony();
+    testMpeZones();
     std::printf ("\n%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

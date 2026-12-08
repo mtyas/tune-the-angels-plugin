@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **MPE support** for the ROLI Seaboard, Expressive E Osmose, LinnStrument and any other MPE controller. Each note's channel drives its own angel, with its own pitch bend (48 semitones by default, or the range the controller sends with RPN 0), pressure, mod wheel and CC74 slide. The slide moves the vowel from Ooh to Ee in Vowel mode, and the brightness with lyrics or speech. The master channel applies to the whole zone. Lower and upper zones follow MPE Configuration Messages. *Auto* switches MPE on when the controller announces it; *On* forces it on. The plugin also reports MPE support to the host (AU and Live).
+- **Fixed:** Reset All Controllers (CC121) reset every channel and left the angels bent. It now resets only its own channel and re-centres the pitch.
+- **Fixed:** poly aftertouch from a previous key carried over to the next note an angel sang.
+- **Fixed:** full pitch bend up stopped one step short of the bend range.
+- MIDI learn no longer captures RPN/NRPN messages (CC 6, 38, 96–101) or swallows them.
+
 ## 1.0.4 — 2026-12-07
 
 - **Fixed: crackles in Vowel mode** when moving a singer's controls, the mod wheel or aftertouch, on any note not played at exactly full breath.
