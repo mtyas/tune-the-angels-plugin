@@ -279,6 +279,9 @@ void ChoirEngine::prepare (double sampleRate, int block)
         r.sounding = false;
         r.tuneValid = false;
         r.pitchOffset = std::numeric_limits<double>::quiet_NaN();
+        r.detached = false;
+        r.polyPress = r.slide = r.slideSmoothed = 0;
+        r.bendSemis = 0;
     }
     mix.setSize (2, maxBlock);
     festiveBuf.assign ((size_t) maxBlock, 0.0f);
@@ -299,6 +302,7 @@ void ChoirEngine::prepare (double sampleRate, int block)
     alloc.setSeed ((uint32_t) juce::Random::getSystemRandom().nextInt());
     lastMode = -1;
     lastBrilliance = -1;
+    bendDirty = true;
     applyAngelSet();
     snapshotCountdown = 0;
 }
@@ -390,7 +394,10 @@ void ChoirEngine::drainCommands() noexcept
                     for (auto* ang : angels->a)
                         tta_angel_all_off (ang, 1);
                 for (auto& r : rt)
+                {
                     r.sounding = false;
+                    r.detached = false;
+                }
                 festive.reset();
                 break;
             }
@@ -494,20 +501,86 @@ void ChoirEngine::push (int a, const AEv& e) noexcept
         events[(size_t) a][(size_t) n++] = e;
 }
 
+// ---------------------------------------------------------------------- expression routing
+//
+// Plain MIDI: an angel follows the channel of the key it sings.
+// MPE: the same, and the zone's master channel applies on top to every angel in the zone. Member
+// channels bend by the MPE note range (48 semitones unless the controller says otherwise over
+// RPN 0), the master by the ordinary bend range. Once its key is released the angel detaches from
+// its channel, because the controller hands that channel to the next note.
+
+bool ChoirEngine::follows (int a, int ch) const noexcept
+{
+    const auto& r = rt[(size_t) a];
+    if (r.detached)
+        return false;
+    if (r.channel == ch)
+        return true;
+    return mpeOn && zones.isMaster (ch) && zones.masterOf (r.channel) == ch;
+}
+
+double ChoirEngine::bendSemitones (int ch) const noexcept
+{
+    const double range = val (p.bendRange);
+    const int z = mpeOn ? zones.zoneOf (ch) : -1;
+    if (z < 0)
+        return chanBend[(size_t) ch] * range;
+    const int m = MpeZones::masterChannel (z);
+    const int masterRange = zones.masterBendRange (z);
+    const double masterBend = chanBend[(size_t) m] * (masterRange >= 0 ? masterRange : range);
+    if (ch == m)
+        return masterBend;
+    const int memberRange = zones.memberBendRange (z);
+    return masterBend + chanBend[(size_t) ch] * (memberRange >= 0 ? memberRange : val (p.mpeBendRange));
+}
+
+float ChoirEngine::zoneValue (const std::array<float, 17>& v, int ch) const noexcept
+{
+    const int m = mpeOn ? zones.masterOf (ch) : 0;
+    return m > 0 && m != ch ? std::max (v[(size_t) ch], v[(size_t) m]) : v[(size_t) ch];
+}
+
+float ChoirEngine::exprGain (int a) const noexcept
+{
+    const auto& r = rt[(size_t) a];
+    if (r.detached)
+        return r.frozenExpr;
+    const int m = mpeOn ? zones.masterOf (r.channel) : 0;
+    return chanExpr[(size_t) r.channel] * (m > 0 && m != r.channel ? chanExpr[(size_t) m] : 1.0f);
+}
+
+void ChoirEngine::detach (int a) noexcept
+{
+    auto& r = rt[(size_t) a];
+    if (r.detached)
+        return;
+    r.frozenExpr = exprGain (a);
+    r.detached = true;
+}
+
+void ChoirEngine::resetChannel (int ch) noexcept
+{
+    const auto c = (size_t) ch;
+    chanBend[c] = chanMod[c] = chanPress[c] = chanBreath[c] = chanSlide[c] = 0;
+    chanExpr[c] = 1;
+}
+
 void ChoirEngine::pushBend (int a, int offset) noexcept
 {
+    auto& r = rt[(size_t) a];
+    r.bendSemis = bendSemitones (r.channel);
     AEv e;
     e.type = AEv::Bend;
     e.offset = offset;
-    e.value = std::pow (2.0, chanBend[(size_t) rt[(size_t) a].channel] * val (p.bendRange) / 12.0);
+    e.value = std::pow (2.0, r.bendSemis / 12.0);
     push (a, e);
 }
 
 void ChoirEngine::pushExpression (int a, int offset) noexcept
 {
-    const auto& r = rt[(size_t) a];
-    const auto ch = (size_t) r.channel;
-    const float pr = std::max ({ chanPress[ch], chanBreath[ch], r.polyPress });
+    auto& r = rt[(size_t) a];
+    const int ch = r.channel;
+    const float pr = std::max ({ zoneValue (chanPress, ch), zoneValue (chanBreath, ch), r.polyPress });
     const float amt = val (p.pressureAmt);
     AEv e;
     e.type = AEv::Expr;
@@ -519,7 +592,13 @@ void ChoirEngine::pushExpression (int a, int offset) noexcept
         e.press *= 0.82f;
         e.bright -= 0.15f;
     }
-    e.vib = val (p.modVibrato) * chanMod[ch];
+    e.vib = val (p.modVibrato) * zoneValue (chanMod, ch);
+
+    // MPE slide: the vowel in Vowel mode (see readParams), the brightness otherwise
+    r.slide = mpeOn ? chanSlide[(size_t) ch] : 0.0f;
+    const auto target = (SlideTarget) ival (p.slideTarget);
+    if (target == SlideTarget::Brightness || (target == SlideTarget::Vowel && mode != Mode::Vowel))
+        e.bright += r.slide * val (p.slideAmt) * 0.5f;
     push (a, e);
 }
 
@@ -542,8 +621,11 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
                 r.channel = clampv ((int) e.channel, 1, 16);
                 r.key = e.key;
                 r.pitch = e.pitch;
+                r.detached = false;
+                r.polyPress = 0;
                 pushBend (a, offset);
                 pushExpression (a, offset);
+                r.slideSmoothed = r.slide; // a new note starts where the finger lands
                 AEv ev;
                 ev.type = AEv::On;
                 ev.offset = offset;
@@ -565,6 +647,8 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
                 ev.midi = r.midi;
                 ev.flag = melismaAt (peekNextSyllable (a));
                 push (a, ev);
+                if (mpeOn)
+                    detach (a);
                 r.sounding = false;
                 r.key = -1;
                 break;
@@ -573,8 +657,12 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
             {
                 const double to = pitchOf (a, e.pitch);
                 const bool chanChanged = e.channel != r.channel;
+                const bool wasDetached = r.detached;
                 r.channel = clampv ((int) e.channel, 1, 16);
-                if (chanChanged)
+                r.detached = false;
+                if (e.key != r.key || chanChanged)
+                    r.polyPress = 0;
+                if (chanChanged || wasDetached)
                 {
                     pushBend (a, offset);
                     pushExpression (a, offset);
@@ -631,8 +719,21 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
     allocEvents.clear();
 }
 
-void ChoirEngine::readParams (int offset) noexcept
+void ChoirEngine::readParams (int chunk) noexcept
 {
+    const int offset = 0;
+
+    // MPE in effect?
+    const auto mpeMode = (MpeMode) ival (p.mpe);
+    const bool wantMpe = mpeMode == MpeMode::On || (mpeMode == MpeMode::Auto && zones.wasConfigured() && zones.anyZone());
+    if (wantMpe != mpeOn)
+    {
+        mpeOn = wantMpe;
+        for (auto& r : rt)
+            r.detached = false;
+        bendDirty = true;
+    }
+
     // voice mode
     const int m = ival (p.mode);
     if (m != lastMode)
@@ -649,6 +750,7 @@ void ChoirEngine::readParams (int offset) noexcept
         for (auto& r : rt)
         {
             r.sounding = false;
+            r.detached = false;
             r.cursor = -1;
         }
         cursor = -1;
@@ -681,6 +783,22 @@ void ChoirEngine::readParams (int offset) noexcept
             tta_angel_set_post (ang, bril, kDefaultDrive);
     }
 
+    // a new bend range (setting, RPN 0 or MPE switched) re-bends what is sounding
+    const float bendRange = val (p.bendRange), mpeBendRange = val (p.mpeBendRange);
+    if (bendDirty || bendRange != lastBendRange || mpeBendRange != lastMpeBendRange)
+    {
+        bendDirty = false;
+        lastBendRange = bendRange;
+        lastMpeBendRange = mpeBendRange;
+        for (int a = 0; a < kAngels; ++a)
+            if (! rt[(size_t) a].detached)
+                pushBend (a, offset);
+    }
+
+    const bool slideVowel = mpeOn && mode == Mode::Vowel && (SlideTarget) ival (p.slideTarget) == SlideTarget::Vowel;
+    const float slideAmt = val (p.slideAmt);
+    const float slideCoef = 1.0f - (float) std::exp (-chunk / (sr * 0.025));
+
     const double tuneOffset = ival (p.transpose) + val (p.fineTune) / 100.0 + 12.0 * std::log2 (val (p.a4) / 440.0);
     const float glide = val (p.glide) / 1000.0f, vib = val (p.vibrato);
     bool anySolo = false;
@@ -692,7 +810,17 @@ void ChoirEngine::readParams (int offset) noexcept
     {
         auto& r = rt[(size_t) a];
         const auto& pa = p.angels[(size_t) a];
-        TtaTune t { val (pa.vowel), val (pa.breath), val (pa.purity), val (pa.grace), glide, vib };
+        double vowel = val (pa.vowel);
+        if (slideVowel)
+        {
+            // the finger's slide moves the vowel (up: towards Ee, down: towards Oo), staying
+            // between Oo and Ee unless the angel's own vowel is already outside them
+            const float d = r.slide - r.slideSmoothed;
+            r.slideSmoothed = std::abs (d) < 1e-3f ? r.slide : r.slideSmoothed + d * slideCoef;
+            const double lo = std::min (vowel, 0.2), hi = std::max (vowel, 0.88);
+            vowel = clampv (vowel + r.slideSmoothed * slideAmt * 0.5, lo, hi);
+        }
+        TtaTune t { vowel, val (pa.breath), val (pa.purity), val (pa.grace), glide, vib };
         if (! r.tuneValid || std::memcmp (&t, &r.tune, sizeof (t)) != 0)
         {
             r.tune = t;
@@ -718,7 +846,7 @@ void ChoirEngine::readParams (int offset) noexcept
         }
 
         const bool audible = on (pa.on) && ! on (pa.mute) && (! anySolo || on (pa.solo));
-        r.gain.target = audible ? kVoiceBoost[a] * val (pa.vol) * chanExpr[(size_t) r.channel] : 0.0f;
+        r.gain.target = audible ? kVoiceBoost[a] * val (pa.vol) * exprGain (a) : 0.0f;
         const float pan = clampv (val (pa.pan) * width, -1.0f, 1.0f);
         const float x = (pan + 1.0f) * 0.5f * juce::MathConstants<float>::halfPi;
         panL[(size_t) a] = std::cos (x);
@@ -752,27 +880,33 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
         const int key = msg.getNoteNumber();
         if (ks && key >= ksBase && key < ksBase + 12)
             return;
+        if (mpeOn)
+            for (int a = 0; a < kAngels; ++a)
+                if (rt[(size_t) a].channel == ch && rt[(size_t) a].key == key)
+                    detach (a); // even when the pedal sustains it: the channel is about to be reused
         alloc.noteOff (ch, key, now, allocEvents);
         emitAlloc (offset, -1, -1);
     }
     else if (msg.isPitchWheel())
     {
-        chanBend[(size_t) ch] = (float) (msg.getPitchWheelValue() - 8192) / 8192.0f;
+        // 8192 steps down, 8191 up: full scale reaches the bend range both ways
+        const int raw = msg.getPitchWheelValue() - 8192;
+        chanBend[(size_t) ch] = (float) raw / (raw < 0 ? 8192.0f : 8191.0f);
         for (int a = 0; a < kAngels; ++a)
-            if (rt[(size_t) a].channel == ch)
+            if (follows (a, ch))
                 pushBend (a, offset);
     }
     else if (msg.isChannelPressure())
     {
         chanPress[(size_t) ch] = (float) msg.getChannelPressureValue() / 127.0f;
         for (int a = 0; a < kAngels; ++a)
-            if (rt[(size_t) a].channel == ch)
+            if (follows (a, ch))
                 pushExpression (a, offset);
     }
     else if (msg.isAftertouch())
     {
         for (int a = 0; a < kAngels; ++a)
-            if (rt[(size_t) a].channel == ch && rt[(size_t) a].key == msg.getNoteNumber())
+            if (rt[(size_t) a].channel == ch && rt[(size_t) a].key == msg.getNoteNumber() && ! rt[(size_t) a].detached)
             {
                 rt[(size_t) a].polyPress = (float) msg.getAfterTouchValue() / 127.0f;
                 pushExpression (a, offset);
@@ -782,9 +916,20 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
     {
         const int cc = msg.getControllerNumber();
         const float v = (float) msg.getControllerValue() / 127.0f;
+
+        // RPNs: pitch-bend range (RPN 0) and the MPE Configuration Message (RPN 6)
+        MpeZones::Rpn rpn;
+        if (zones.controller (ch, cc, msg.getControllerValue(), rpn))
+        {
+            zones.applyRpn (rpn);
+            bendDirty = true;
+            return;
+        }
+
         switch (cc)
         {
             case 1: chanMod[(size_t) ch] = v; break;
+            case 74: chanSlide[(size_t) ch] = clampv ((msg.getControllerValue() - 64) / 63.0f, -1.0f, 1.0f); break;
             case 2: chanBreath[(size_t) ch] = v; break;
             case 11: chanExpr[(size_t) ch] = v; return;
             case 64:
@@ -808,13 +953,26 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
                 return;
             }
             case 121:
-                for (int c = 1; c <= 16; ++c)
+                // reset all controllers: this channel only (a master channel resets its whole zone)
+                if (mpeOn && zones.isMaster (ch))
                 {
-                    chanBend[(size_t) c] = chanMod[(size_t) c] = chanPress[(size_t) c] = chanBreath[(size_t) c] = 0;
-                    chanExpr[(size_t) c] = 1;
+                    for (int c = 1; c <= 16; ++c)
+                        if (zones.masterOf (c) == ch)
+                            resetChannel (c);
                 }
+                else
+                    resetChannel (ch);
                 softPedal = false;
-                break;
+                for (int a = 0; a < kAngels; ++a)
+                {
+                    if (follows (a, ch))
+                    {
+                        rt[(size_t) a].polyPress = 0;
+                        pushBend (a, offset);
+                    }
+                    pushExpression (a, offset); // the soft pedal is everyone's
+                }
+                return;
             case 123:
                 alloc.allNotesOff (allocEvents);
                 emitAlloc (offset, -1, -1);
@@ -822,7 +980,7 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
             default: return;
         }
         for (int a = 0; a < kAngels; ++a)
-            if (rt[(size_t) a].channel == ch || cc == 67 || cc == 121)
+            if (follows (a, ch) || cc == 67)
                 pushExpression (a, offset);
     }
 }
@@ -958,7 +1116,7 @@ void ChoirEngine::updateHarmony (double dt) noexcept
         const auto& pa = p.angels[(size_t) a];
         const bool audible = r.sounding && on (pa.on) && ! on (pa.mute) && (! anySolo || on (pa.solo));
         in.audible[(size_t) a] = audible;
-        in.midi[(size_t) a] = r.midi + chanBend[(size_t) r.channel] * val (p.bendRange);
+        in.midi[(size_t) a] = r.midi + r.bendSemis;
         in.health[(size_t) a] = r.info.vocal_health;
         in.low[(size_t) a] = ival (pa.low);
         in.high[(size_t) a] = ival (pa.high);
@@ -1005,7 +1163,7 @@ void ChoirEngine::publishSnapshot() noexcept
         s.key = r.sounding ? r.key : -1;
         s.channel = r.channel;
         s.syllable = r.syllable;
-        s.pitch = (float) (r.midi + chanBend[(size_t) r.channel] * val (p.bendRange));
+        s.pitch = (float) (r.midi + r.bendSemis);
         s.tele = r.tele;
         s.sleeping = r.tele.sleeping != 0;
         s.level = (float) r.tele.out_rms;
@@ -1028,6 +1186,9 @@ void ChoirEngine::publishSnapshot() noexcept
     snap.mode = (int) mode;
     snap.reverbLevel = ival (p.reverbLevel);
     snap.alloc = ival (p.alloc);
+    snap.mpe = mpeOn;
+    snap.mpeLower = zones.memberCount (MpeZones::kLower);
+    snap.mpeUpper = zones.memberCount (MpeZones::kUpper);
     snap.fun = (Experience) ival (p.experience) == Experience::Fun;
     snap.backingActive = festive.backingActive();
     snap.cpu = cpuLoad;
@@ -1057,7 +1218,7 @@ void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer
         for (auto& c : nEvents)
             c = 0;
 
-        readParams (0);
+        readParams (n);
         for (; it != end; ++it)
         {
             const auto md = *it;

@@ -1,6 +1,7 @@
 #include "PresetManager.h"
 #include "BinaryData.h"
 #include "../engine/TextBank.h"
+#include "../Params.h"
 
 namespace tta
 {
@@ -116,7 +117,7 @@ juce::ValueTree PresetManager::captureSound() const
     juce::ValueTree t (kPresetTag);
     const auto state = apvts.copyState();
     for (const auto& c : state)
-        if (c.hasType (kParam) || c.hasType (kText))
+        if ((c.hasType (kParam) && ! isControllerSetting (c.getProperty ("id").toString())) || c.hasType (kText))
             t.appendChild (c.createCopy(), nullptr);
     return t;
 }
@@ -132,6 +133,8 @@ void PresetManager::applySound (const juce::ValueTree& sound, const juce::String
         if (rp == nullptr)
             continue;
         const auto id = rp->getParameterID();
+        if (isControllerSetting (id))
+            continue; // the player's controller setup survives preset changes
         const auto src = sound.getChildWithProperty ("id", id);
         // missing in the preset: back to the default (older presets stay valid)
         const float v = src.isValid() ? (float) src.getProperty ("value") : rp->convertFrom0to1 (rp->getDefaultValue());

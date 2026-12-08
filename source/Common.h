@@ -16,6 +16,10 @@ enum class Mode { Vowel = 0, Sing, Speak };
 enum class AllocMode { ChoirOrder = 0, ChoirSpread, RoundRobin, Sequential, Tessitura, Unison, MidiChannel, KeySplit, Random };
 enum class StealMode { Oldest = 0, Newest, Lowest, Highest, Closest, None };
 enum class LyricAdvance { PerChord = 0, PerNote, PerAngel };
+/** Off: plain MIDI. Auto: MPE once the controller or host sends an MPE Configuration Message. On: always MPE. */
+enum class MpeMode { Off = 0, Auto, On };
+/** What an MPE note's slide (CC74, the Seaboard's Y axis) does to its angel. */
+enum class SlideTarget { Vowel = 0, Brightness, Off };
 /** Fun: the web app's game - harmonies swell the cathedral, trigger miracles and festive backing.
     Professional: the choir is a plain instrument; nothing reacts to the harmony by itself. */
 enum class Experience { Fun = 0, Professional };

@@ -20,11 +20,15 @@ PlayPage::PlayPage (Ui& u)
       a4 (u, pid::a4, "A4"),
       brilliance (u, pid::brilliance, "Brilliance"),
       quality (u, pid::quality, "Voice quality"),
-      multicore (u, pid::multicore, "Multicore rendering")
+      multicore (u, pid::multicore, "Multicore rendering"),
+      mpe (u, pid::mpe, "MPE"),
+      slide (u, pid::slideTarget, "Slide (CC74) moves"),
+      mpeBend (u, pid::mpeBendRange, "Note bend"),
+      slideAmt (u, pid::slideAmt, "Slide amount")
 {
     for (auto* c : std::initializer_list<juce::Component*> { &alloc, &steal, &legato, &fold, &glide, &window, &bend, &vib, &modVib, &press, &vel,
                                                              &transpose, &fine, &a4, &brilliance, &quality, &multicore, &learnList, &clearAll,
-                                                             &allocHelp, &engineInfo })
+                                                             &allocHelp, &engineInfo, &mpe, &slide, &mpeBend, &slideAmt, &mpeInfo })
         addAndMakeVisible (c);
     allocHelp.setFont (juce::FontOptions (14.0f));
     allocHelp.setColour (juce::Label::textColourId, Colours::textDim);
@@ -35,6 +39,16 @@ PlayPage::PlayPage (Ui& u)
     window.setTooltip ("Notes starting within this time count as one chord: they share a syllable and re-voice without sliding.");
     press.setTooltip ("Channel/poly aftertouch and breath controller (CC2) push more air and brightness.");
     brilliance.setTooltip ("The voice's top-end smoothing (the web app used 3770 Hz).");
+    mpeInfo.setFont (juce::FontOptions (13.0f));
+    mpeInfo.setColour (juce::Label::textColourId, Colours::textDim);
+    mpeInfo.setJustificationType (juce::Justification::topLeft);
+    mpe.setTooltip ("MPE controllers (ROLI Seaboard, Expressive E Osmose, LinnStrument...) play each note on its own MIDI channel, "
+                    "so every angel gets its own pitch bend, pressure and slide. Auto switches on when the controller or host sends an "
+                    "MPE configuration message; choose On if yours does not.");
+    mpeBend.setTooltip ("Pitch bend range of each MPE note, in semitones (48 is the MPE standard). The ordinary Bend range "
+                        "applies to the zone's master channel. A controller that sends its range (RPN 0) overrides this.");
+    slide.setTooltip ("What sliding a finger along the key (CC74) does: in Vowel mode it can move the angel's vowel from Ooh to Ee; "
+                      "with lyrics or speech it brightens the voice.");
     learnList.setModel (this);
     learnList.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     learnList.setOpaque (false);
@@ -54,6 +68,8 @@ void PlayPage::paint (juce::Graphics& g)
     drawSection (g, expr, "Expression");
     col2.removeFromTop (10);
     drawSection (g, col2, "Tuning and engine");
+    drawSection (g, r.removeFromTop (mpeHeight), "MPE (per-note expression)");
+    r.removeFromTop (10);
     drawSection (g, r, "MIDI learn (right-click any control)");
     if (maps.empty())
     {
@@ -94,6 +110,15 @@ void PlayPage::resized()
     multicore.setBounds (eng.removeFromTop (26));
     engineInfo.setBounds (eng);
 
+    auto mpeArea = r.removeFromTop (mpeHeight).reduced (12, 30);
+    r.removeFromTop (10);
+    layoutRow (mpeArea.removeFromTop (48), { &mpe, &slide });
+    mpeArea.removeFromTop (4);
+    auto knobs = mpeArea.removeFromLeft (juce::jmin (180, mpeArea.getWidth() / 2));
+    layoutRow (knobs, { &mpeBend, &slideAmt });
+    mpeArea.removeFromLeft (8);
+    mpeInfo.setBounds (mpeArea);
+
     auto learn = r.reduced (12, 30);
     clearAll.setBounds (learn.removeFromBottom (28).removeFromRight (120));
     learn.removeFromBottom (6);
@@ -114,6 +139,20 @@ void PlayPage::refresh()
         learnList.updateContent();
         repaint();
     }
+    juce::String mi;
+    if (ui.snap.mpe)
+    {
+        mi << "MPE active.\n";
+        if (ui.snap.mpeLower > 0)
+            mi << "Lower zone: master 1, notes on 2-" << (1 + ui.snap.mpeLower) << ".\n";
+        if (ui.snap.mpeUpper > 0)
+            mi << "Upper zone: master 16, notes on " << (16 - ui.snap.mpeUpper) << "-15.\n";
+        mi << "Tip: Round robin or Tessitura keeps each finger on one angel.";
+    }
+    else
+        mi << "MPE off: one pitch bend and pressure per MIDI channel.";
+    mpeInfo.setText (mi, juce::dontSendNotification);
+
     const auto learning = ui.proc.midiLearn.learningParam();
     juce::String info;
     info << "Voice rendered at " << juce::String (ui.snap.internalRate / 1000.0, 1) << " kHz, "

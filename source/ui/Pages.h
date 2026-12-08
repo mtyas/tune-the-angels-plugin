@@ -224,6 +224,10 @@ private:
     Knob glide, window, bend, vib, modVib, press, vel, transpose, fine, a4, brilliance;
     Choice quality;
     Toggle multicore;
+    Choice mpe, slide;
+    Knob mpeBend, slideAmt;
+    juce::Label mpeInfo;
+    static constexpr int mpeHeight = 200;
     juce::ListBox learnList;
     juce::TextButton clearAll { "Forget all" };
     std::vector<MidiLearn::Mapping> maps;

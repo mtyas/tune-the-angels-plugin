@@ -135,6 +135,27 @@ When **Lyric keyswitches** is on, 12 keys starting at the **Keyswitch base** (C1
 - **Pressure/breath**: how much channel or poly aftertouch and CC2 push more air and brightness.
 - **Velocity sens.**: 0 means every note sounds the same. At 100%, velocity shapes both the effort and the loudness.
 
+### MPE (ROLI Seaboard, Expressive E Osmose, LinnStrument, and other MPE controllers)
+An MPE controller plays each note on its own MIDI channel. Each angel then follows its own note's pitch bend, pressure and slide, so you can bend one singer while the others hold steady.
+
+- **MPE**:
+  - *Off*: plain MIDI. Pitch bend and pressure apply to every note on a channel.
+  - *Auto* (default): MPE switches on when your controller or host sends an MPE Configuration Message.
+  - *On*: always MPE. Choose this if your controller doesn't send a configuration message. The Seaboard and Osmose often don't.
+- **Note bend**: the pitch-bend range of each note, in semitones. 48 is the MPE standard; set it to match your controller. If the controller sends its own range (RPN 0), that range is used. The ordinary **Bend range** applies to the zone's master channel, which bends every note in the zone.
+- **Slide (CC74) moves**: what sliding your finger along the key (the Seaboard's Y axis) does:
+  - *Vowel*: in Vowel mode, moves that angel's vowel from Ooh (down) to Ee (up). With lyrics or speech it brightens the voice instead.
+  - *Brightness*: always brightens the voice.
+  - *Off*: no effect.
+- **Slide amount**: how far the slide reaches.
+
+Zones follow the MPE standard. Without a configuration message the choir assumes a lower zone: master channel 1, notes on channels 2–16. Upper zones (master 16) and split lower/upper zones work when the controller announces them. Channel 1 (or 16) pitch bend, pressure, mod wheel and CC11 apply to every note in the zone, on top of each note's own.
+
+Tips:
+- **Round robin**, **Sequential** or **Tessitura** keep each finger on one angel. **Choir order** re-sorts the angels as you add notes, so a finger's expression can pass from one angel to another.
+- The choir has four angels. A fifth simultaneous note steals one, following **When every angel is busy**.
+- The MPE settings belong to your controller, not to a sound: loading a preset doesn't change them.
+
 ### Tuning and engine
 - **Transpose**, **Fine tune**, **A4**: global tuning (A4 from 415 to 466 Hz, for baroque or modern pitch).
 - **Brilliance**: smooths the voice's top end. The web app used 3770 Hz.
@@ -212,14 +233,17 @@ User presets are saved to `Documents/Tune the Angels/Presets`. A preset stores e
 | Message | Effect |
 |---|---|
 | Note on / off | Sing, speak or keyswitch. Velocity shapes effort and loudness. |
-| Pitch bend | ± bend range, per channel. |
+| Pitch bend | ± bend range, per channel. With MPE: ± note bend range on member channels, plus the master channel's bend for the whole zone. |
+| RPN 0 pitch-bend sensitivity | With MPE, sets the zone's note or master bend range. |
+| RPN 6 MPE configuration | Sets the MPE zones. With MPE on *Auto*, switches MPE on. |
 | CC1 mod wheel | Extra vibrato. |
 | CC2 breath | More air and brightness (scaled by Pressure/breath). |
 | CC11 expression | Volume, per channel. |
+| CC74 slide / timbre | With MPE: each note's vowel or brightness (see *Slide*). |
 | CC64 sustain | Holds notes; the angels keep singing. |
 | CC67 soft pedal | A softer, breathier choir. |
 | CC120 all sound off | Silences everything at once. |
-| CC121 reset controllers | Resets bend, mod, pressure, breath and expression. |
+| CC121 reset controllers | Resets bend, mod, pressure, breath, slide and expression on its channel (with MPE, a master channel resets its whole zone). |
 | CC123 all notes off | Releases every note. |
 | Channel pressure / poly aftertouch | More air and brightness. |
 | Program change | Loads factory preset *n*. |
