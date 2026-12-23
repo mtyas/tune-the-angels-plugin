@@ -83,7 +83,10 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             cp -R "$A/AU/Tune the Angels.component" dist/
             cp -R "$A/Standalone/Tune the Angels.app" dist/
-            codesign --force --deep -s - dist/* || true
+            for b in dist/*; do
+              codesign --force --deep -s - "$b"
+              codesign --verify --strict "$b"
+            done
           elif [ "$RUNNER_OS" = "Linux" ]; then
             cp -R "$A/LV2/Tune the Angels.lv2" dist/ || true
             cp "$A/Standalone/Tune the Angels" dist/ || true
@@ -91,11 +94,13 @@ jobs:
             cp "$A/Standalone/Tune the Angels.exe" dist/
           fi
           cp README.md LICENSE CREDITS.md dist/
+          # Zipped here because GitHub drops the executable permission of loose files, so the app would not start
+          (cd dist && cmake -E tar cf "../TuneTheAngels-${{ matrix.name }}.zip" --format=zip .)
 
       - uses: actions/upload-artifact@v4
         with:
           name: TuneTheAngels-${{ matrix.name }}
-          path: dist
+          path: TuneTheAngels-${{ matrix.name }}.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -107,10 +112,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Zip
-        run: |
-          cd artifacts
-          for d in */; do (cd "$d" && zip -qr "../${d%/}.zip" .); done
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*.zip
