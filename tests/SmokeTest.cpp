@@ -1,6 +1,10 @@
 // Headless smoke test of the complete plugin processor: plays MIDI through every mode and allocation,
 // checks the audio is finite, audible and bounded, round-trips the state, loads every factory preset,
 // exercises undo, opens/closes the editor and checks shutdown does not hang.
+#if defined (__APPLE__)
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
+#include <atomic>
 #include <cstdio>
 #include <thread>
 
@@ -328,15 +332,23 @@ static void runTests();
 int main()
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    std::thread t ([] {
+    std::atomic<bool> finished { false };
+    std::thread t ([&finished] {
         const auto dir = juce::SystemStats::getEnvironmentVariable ("TTA_RENDER_DIR", {});
         if (dir.isNotEmpty())
             runRenders (juce::File (dir));
         else
             runTests();
+        finished = true;
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
+   #if defined (__APPLE__)
+    // In a console program JUCE's dispatch loop returns at once on macOS, so run the main loop directly
+    while (! finished)
+        CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.02, false);
+   #else
     juce::MessageManager::getInstance()->runDispatchLoop();
+   #endif
     t.join();
     return failures == 0 ? 0 : 1;
 }
