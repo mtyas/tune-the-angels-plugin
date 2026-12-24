@@ -580,7 +580,7 @@ static void runTests (const juce::String& part)
             std::printf ("\n%d checks, %d failed\n", checks, failures);
             return;
         }
-        render (p, 4.0); // let the cathedral die away
+        for (int second = 0; second < 25 && render (p, 1.0).peak > 1e-4f; ++second) {} // let the cathedral die away
 
         std::printf ("silence before notes\n");
         auto s = render (p, 0.5);
