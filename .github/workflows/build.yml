@@ -64,14 +64,14 @@ jobs:
         # on Linux the LV2 step loads the plugin (with its web view), which needs a display
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then DISPLAY_WRAPPER="xvfb-run -a"; else DISPLAY_WRAPPER=""; fi
-          $DISPLAY_WRAPPER cmake --build build --config Release --parallel 4
+          .github/scripts/run.sh $DISPLAY_WRAPPER cmake --build build --config Release --parallel 4
 
       - name: Unit tests
         shell: bash
-        # the smoke test opens the editor window; only the Windows runner has a desktop for it
+        # the smoke test opens the editor window; the Linux runner has no desktop for it
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then EXCLUDE=""; else EXCLUDE="-E SmokeTest"; fi
-          ctest --test-dir build -C Release --output-on-failure --timeout 600 $EXCLUDE
+          if [ "$RUNNER_OS" = "Linux" ]; then EXCLUDE="-E SmokeTest"; else EXCLUDE=""; fi
+          .github/scripts/run.sh ctest --test-dir build -C Release --output-on-failure --timeout 600 $EXCLUDE
 
       - name: Package
         shell: bash
@@ -83,7 +83,10 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             cp -R "$A/AU/Tune the Angels.component" dist/
             cp -R "$A/Standalone/Tune the Angels.app" dist/
-            codesign --force --deep -s - dist/* || true
+            for b in dist/*; do
+              codesign --force --deep -s - "$b"
+              codesign --verify --strict "$b"
+            done
           elif [ "$RUNNER_OS" = "Linux" ]; then
             cp -R "$A/LV2/Tune the Angels.lv2" dist/ || true
             cp "$A/Standalone/Tune the Angels" dist/ || true
@@ -91,11 +94,17 @@ jobs:
             cp "$A/Standalone/Tune the Angels.exe" dist/
           fi
           cp README.md LICENSE CREDITS.md dist/
+          # Zipped here because GitHub drops the executable permission of loose files, so the app would not start
+          (cd dist && cmake -E tar cf "../TuneTheAngels-${{ matrix.name }}.zip" --format=zip .)
+
+      - name: Validate plugins (pluginval, clap-validator)
+        shell: bash
+        run: .github/scripts/validate-plugins.sh dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: TuneTheAngels-${{ matrix.name }}
-          path: dist
+          path: TuneTheAngels-${{ matrix.name }}.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -107,10 +116,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - name: Zip
-        run: |
-          cd artifacts
-          for d in */; do (cd "$d" && zip -qr "../${d%/}.zip" .); done
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*.zip

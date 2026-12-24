@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Four more languages**: church Latin, Italian, German and Spanish. Words you don't hyphenate are split into syllables for you.
+- **Words in time with the song**: write `[9]` before a line and the choir sings it from bar 9, wherever you start playback. Works for spoken lines too.
+- **Auto harmony**: play a melody with one finger and the other angels add octaves, thirds, sixths, organum, close harmony or a four-part hymn, in the key and scale you choose.
+- **Tuning**: built-in temperaments, Scala files (`.scl`, `.kbm`) and MTS-ESP.
+- Opening an older project in an instance that is already in use now sets the newer controls to their defaults instead of leaving them as they were.
 - **MPE support** for the ROLI Seaboard, Expressive E Osmose, LinnStrument and any other MPE controller. Each note's channel drives its own angel, with its own pitch bend (48 semitones by default, or the range the controller sends with RPN 0), pressure, mod wheel and CC74 slide. The slide moves the vowel from Ooh to Ee in Vowel mode, and the brightness with lyrics or speech. The master channel applies to the whole zone. Lower and upper zones follow MPE Configuration Messages. *Auto* switches MPE on when the controller announces it; *On* forces it on. The plugin also reports MPE support to the host (AU and Live).
 - **Fixed:** Reset All Controllers (CC121) reset every channel and left the angels bent. It now resets only its own channel and re-centres the pitch.
 - **Fixed:** poly aftertouch from a previous key carried over to the next note an angel sang.

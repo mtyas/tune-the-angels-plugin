@@ -12,7 +12,10 @@
 #include "../dsp/FestiveSynth.h"
 #include "../dsp/MasterBus.h"
 #include "HarmonyDetector.h"
+#include "Harmonizer.h"
 #include "MpeZones.h"
+#include "NoteTuning.h"
+#include "SongFollower.h"
 #include "TextBank.h"
 #include "VoiceAllocator.h"
 #include "WorkerPool.h"
@@ -60,6 +63,7 @@ public:
     struct HostInfo
     {
         double bpm = 0, ppq = -1; // ppq < 0: transport stopped
+        SongPosition song;
     };
 
     /** aux: up to four per-angel stereo buffers (may be null). */
@@ -78,6 +82,9 @@ public:
     const std::vector<SyllableView>& syllables() const noexcept { return syllableView; }
     uint32_t lyricsGeneration() const noexcept { return msLyricsGeneration; }
     juce::String textError() const { return lastTextError; }
+
+    /** Scala scales and MTS-ESP. Saved with the project, not with presets. */
+    NoteTuning tuning;
 
 private:
     // ------------------------------------------------------------------ cross-thread plumbing
@@ -181,6 +188,17 @@ private:
     int cursor = -1, forcedNext = -1;
     int64_t lastAdvance = std::numeric_limits<int64_t>::min() / 2;
 
+    SongFollower songFollower;
+
+    // auto harmony: the parts below each melody key, and which channel sounds each added key
+    struct Added
+    {
+        std::array<int, Harmonizer::kParts> keys {};
+        int n = 0;
+    };
+    std::array<Added, 128> added {};
+    std::array<uint8_t, 128> addedUses {}, addedChannel {};
+
     // cached settings
     Mode mode = Mode::Sing;
     int lastMode = -1;
@@ -246,6 +264,10 @@ private:
     float exprGain (int angel) const noexcept;
     void detach (int angel) noexcept;
     void resetChannel (int channel) noexcept;
+    void melodyOn (int channel, int key, float velocity, int offset) noexcept;
+    void keyOff (int channel, int key, int offset) noexcept;
+    void dropHarmony (int melodyKey, int offset) noexcept;
+    void silenceAll (AllocEvents& out) noexcept;
     int nextSyllable (int angel, int offset) noexcept;
     int peekNextSyllable (int angel) const noexcept;
     int itemCount() const noexcept;

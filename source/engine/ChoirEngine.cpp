@@ -237,6 +237,7 @@ void ChoirEngine::prepare (double sampleRate, int block)
     // called with the audio stopped: the consumer side may be driven from here
     sr = sampleRate;
     maxBlock = std::max (32, block);
+    songFollower.setSampleRate (sr);
 
     Command c;
     while (commands.pop (c))
@@ -298,7 +299,7 @@ void ChoirEngine::prepare (double sampleRate, int block)
     harmony.reset();
 
     AllocEvents dummy;
-    alloc.allNotesOff (dummy);
+    silenceAll (dummy);
     alloc.setSeed ((uint32_t) juce::Random::getSystemRandom().nextInt());
     lastMode = -1;
     lastBrilliance = -1;
@@ -377,7 +378,7 @@ void ChoirEngine::drainCommands() noexcept
                 auto* old = angels;
                 angels = static_cast<AngelSet*> (c.ptr);
                 AllocEvents dummy;
-                alloc.allNotesOff (dummy);
+                silenceAll (dummy);
                 applyAngelSet();
                 if (old != nullptr)
                     garbage.push ({ Garbage::Angels, old });
@@ -389,7 +390,7 @@ void ChoirEngine::drainCommands() noexcept
             case Command::Panic:
             {
                 AllocEvents dummy;
-                alloc.allNotesOff (dummy);
+                silenceAll (dummy);
                 if (angels != nullptr)
                     for (auto* ang : angels->a)
                         tta_angel_all_off (ang, 1);
@@ -405,7 +406,71 @@ void ChoirEngine::drainCommands() noexcept
     }
 }
 
-double ChoirEngine::pitchOf (int a, int pitch) const noexcept { return pitch + rt[(size_t) a].pitchOffset; }
+double ChoirEngine::pitchOf (int a, int pitch) const noexcept { return tuning.getPitch ((float) pitch) + rt[(size_t) a].pitchOffset; }
+
+// ---------------------------------------------------------------------- keys and auto harmony
+
+void ChoirEngine::silenceAll (AllocEvents& out) noexcept
+{
+    for (auto& h : added)
+        h.n = 0;
+    addedUses.fill (0);
+    alloc.allNotesOff (out);
+}
+
+void ChoirEngine::keyOff (int ch, int key, int offset) noexcept
+{
+    if (mpeOn)
+        for (int a = 0; a < kAngels; ++a)
+            if (rt[(size_t) a].channel == ch && rt[(size_t) a].key == key)
+                detach (a); // even when the pedal sustains it: the channel is about to be reused
+    alloc.noteOff (ch, key, clock + offset, allocEvents);
+    emitAlloc (offset, -1, -1);
+}
+
+void ChoirEngine::dropHarmony (int melodyKey, int offset) noexcept
+{
+    auto& h = added[(size_t) melodyKey];
+    for (int i = 0; i < h.n; ++i)
+    {
+        const auto k = (size_t) h.keys[(size_t) i];
+        if (addedUses[k] > 0 && --addedUses[k] == 0)
+            keyOff (addedChannel[k], (int) k, offset);
+    }
+    h.n = 0;
+}
+
+void ChoirEngine::melodyOn (int ch, int key, float velocity, int offset) noexcept
+{
+    auto play = [&] (int k, float v) {
+        alloc.noteOn (ch, k, v, clock + offset, allocEvents);
+        emitAlloc (offset, ch, k);
+    };
+    play (key, velocity);
+
+    const HarmonySettings s { (HarmonyStyle) ival (p.harmony), ival (p.harmonyKey), ival (p.harmonyScale) };
+    const auto mode_ = (AllocMode) ival (p.alloc);
+    // in unison every angel sings the melody, and a channel or key split decides by itself who sings
+    if (s.style == HarmonyStyle::Off || mode_ == AllocMode::Unison || mode_ == AllocMode::MidiChannel)
+        return;
+
+    Added now;
+    now.n = Harmonizer::parts (key, s, now.keys);
+    for (int i = 0; i < now.n; ++i)
+    {
+        const auto k = (size_t) now.keys[(size_t) i];
+        if (addedUses[k]++ == 0)
+        {
+            addedChannel[k] = (uint8_t) ch;
+            play ((int) k, velocity * 0.9f);
+        }
+    }
+    // the parts follow the newest melody note; an older key that is still down keeps only itself
+    for (int m = 0; m < 128; ++m)
+        if (added[(size_t) m].n > 0)
+            dropHarmony (m, offset);
+    added[(size_t) key] = now;
+}
 
 int ChoirEngine::itemCount() const noexcept
 {
@@ -740,7 +805,7 @@ void ChoirEngine::readParams (int chunk) noexcept
     {
         mode = (Mode) clampv (m, 0, 2);
         AllocEvents dummy;
-        alloc.allNotesOff (dummy);
+        silenceAll (dummy);
         if (angels != nullptr)
             for (auto* ang : angels->a)
             {
@@ -830,10 +895,12 @@ void ChoirEngine::readParams (int chunk) noexcept
         }
 
         const double off = tuneOffset + 12.0 * ival (pa.octave) + val (pa.detune) / 100.0;
-        if (! (off == r.pitchOffset))
+        const bool moved = ! (off == r.pitchOffset);
+        r.pitchOffset = off;
+        if (r.sounding && r.pitch >= 0)
         {
-            r.pitchOffset = off;
-            if (r.sounding)
+            // a new transposition or tuning takes the sounding notes along
+            if (moved || std::abs (pitchOf (a, r.pitch) - r.midi) > 1e-4)
             {
                 AEv ev;
                 ev.type = AEv::Retarget;
@@ -872,20 +939,18 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
             applyCursorOp (key - ksBase, 0);
             return;
         }
-        alloc.noteOn (ch, key, msg.getFloatVelocity(), now, allocEvents);
-        emitAlloc (offset, ch, key);
+        if (! tuning.isNoteUsed (key))
+            return;
+        melodyOn (ch, key, msg.getFloatVelocity(), offset);
     }
     else if (msg.isNoteOff())
     {
         const int key = msg.getNoteNumber();
         if (ks && key >= ksBase && key < ksBase + 12)
             return;
-        if (mpeOn)
-            for (int a = 0; a < kAngels; ++a)
-                if (rt[(size_t) a].channel == ch && rt[(size_t) a].key == key)
-                    detach (a); // even when the pedal sustains it: the channel is about to be reused
-        alloc.noteOff (ch, key, now, allocEvents);
-        emitAlloc (offset, -1, -1);
+        if (addedUses[(size_t) key] == 0) // else it goes on as a part of the harmony
+            keyOff (ch, key, offset);
+        dropHarmony (key, offset);
     }
     else if (msg.isPitchWheel())
     {
@@ -940,7 +1005,7 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
             case 120:
             {
                 AllocEvents dummy;
-                alloc.allNotesOff (dummy);
+                silenceAll (dummy);
                 for (int a = 0; a < kAngels; ++a)
                 {
                     AEv e;
@@ -974,7 +1039,7 @@ void ChoirEngine::handleMidi (const juce::MidiMessage& msg, int offset) noexcept
                 }
                 return;
             case 123:
-                alloc.allNotesOff (allocEvents);
+                silenceAll (allocEvents);
                 emitAlloc (offset, -1, -1);
                 return;
             default: return;
@@ -1203,6 +1268,7 @@ void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer
 {
     const auto t0 = juce::Time::getHighResolutionTicks();
     const int total = out.getNumSamples();
+    tuning.update();
     drainCommands();
 
     for (auto* ab : aux)
@@ -1219,13 +1285,24 @@ void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer
             c = 0;
 
         readParams (n);
+
+        // the words go where the song is
+        auto goTo = [this] (int item) {
+            if (item >= 0)
+                applyCursorOp (99, item);
+        };
+        goTo (songFollower.begin (mode == Mode::Sing && lyrics != nullptr ? &lyrics->cues : mode == Mode::Speak && speech != nullptr ? &speech->cues : nullptr, h.song, n));
         for (; it != end; ++it)
         {
             const auto md = *it;
             if (md.samplePosition >= start + n)
                 break;
-            handleMidi (md.getMessage(), std::max (0, md.samplePosition - start));
+            const int offset = std::max (0, md.samplePosition - start);
+            const auto msg = md.getMessage();
+            goTo (songFollower.at (offset, msg.isNoteOn()));
+            handleMidi (msg, offset);
         }
+        goTo (songFollower.at (n - 1, false));
 
         // reverb follows its parameters and, in Fun mode, the harmony bloom
         const bool fun = (Experience) ival (p.experience) == Experience::Fun;
@@ -1262,6 +1339,7 @@ void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer
         clock += n;
         if (h.ppq >= 0 && h.bpm > 0)
             h.ppq += n / sr * h.bpm / 60.0;
+        h.song.bars += n * h.song.barsPerSample;
     }
 
     for (int c = 2; c < out.getNumChannels(); ++c)

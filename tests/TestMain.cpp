@@ -1,10 +1,14 @@
 // Unit tests for the real-time logic that has no audio dependency: voice allocation and harmony detection.
 #include <cstdio>
+#include <cstring>
 #include <set>
 #include <string>
 
 #include "engine/HarmonyDetector.h"
+#include "engine/Harmonizer.h"
 #include "engine/MpeZones.h"
+#include "engine/Phonetics.h"
+#include "engine/SongFollower.h"
 #include "engine/VoiceAllocator.h"
 
 using namespace tta;
@@ -281,6 +285,213 @@ static void testMpeZones()
     CHECK (! z.anyZone());
 }
 
+static std::string sounds (const char* text, phonetics::Tongue tongue)
+{
+    std::string all;
+    for (const auto& p : phonetics::transcribe (text, tongue).pieces)
+        all += (all.empty() ? "" : " ") + p.ipa;
+    return all;
+}
+
+static void testLanguages()
+{
+    std::printf ("languages\n");
+    using T = phonetics::Tongue;
+    struct Word { T tongue; const char* text; const char* ipa; };
+    static const Word words[] = {
+        { T::Latin, "Gloria in excelsis Deo", "glɔ ɾi a in ɛk ʃɛl sis dɛ ɔ" },
+        { T::Latin, "Glo-ri-a in ex-cel-sis De-o", "glɔ ɾi a in ɛk ʃɛl sis dɛ ɔ" },
+        { T::Latin, "Agnus Dei qui tollis peccata", "a ɲus dɛ i kwi tɔl lis pɛk ka ta" },
+        { T::Latin, "A-gnus Ag-nus", "a ɲus a ɲus" },
+        { T::Latin, "caelum cæli coeli", "tʃɛ lum tʃɛ li tʃɛ li" },
+        { T::Latin, "gratia sanctus hosanna", "gra tsi a saŋk tus ɔ zan na" },
+        { T::Latin, "alleluia Iesu cuius", "al lɛ lu ja jɛ zu ku jus" },
+        { T::Latin, "al-le-lu-i-a", "al lɛ lu i a" },
+        { T::Latin, "Kyrie eleison", "ki ɾi ɛ ɛ lɛ i zɔn" },
+        { T::Latin, "laudamus sanguis mihi ecce", "laʊ da mus saŋ gwis mi ki ɛt tʃɛ" },
+        { T::Latin, "Israël poeta", "i sra ɛl pɔ ɛ ta" },
+        { T::Italian, "che bella gioia", "ke bel la dʒo ja" },
+        { T::Italian, "gli figlio cielo acqua", "ʎi fi ʎo tʃe lo ak kwa" },
+        { T::Italian, "mio Maria gloria guerra", "mi o ma ɾi a glo ɾja gwer ra" },
+        { T::Italian, "pizza casa sbaglio voi", "pit tsa ka za zba ʎo vɔɪ" },
+        { T::Italian, "più ogni lascia questo", "pju o ɲi la ʃa kwe sto" },
+        { T::Italian, "l'amore glo-ri-a", "la mo ɾe glo ɾi a" },
+        { T::Spanish, "noche de paz", "no tʃe de pas" },
+        { T::Spanish, "niño guitarra llora cielo", "ni ɲo gi ta ra ʝo ɾa sje lo" },
+        { T::Spanish, "María rey y Dios agua", "ma ɾi a reɪ i djos a ɣwa" },
+        { T::Spanish, "corazón gente hijo ángel", "ko ɾa son xen te i xo aŋ xel" },
+        { T::Spanish, "bueno abuela todos muy", "bwe no a βwe la to ðos muj" },
+        { T::German, "Stille Nacht heilige Nacht", "ʃtɪ lə naxt haɪ lɪ gə naxt" },
+        { T::German, "Stil-le Kin-der En-gel", "ʃtɪl lə kɪn dɐ ɛŋ əl" },
+        { T::German, "heilig Rose Liebe schön", "haɪ lɪç ʁo zə li bə ʃøn" },
+        { T::German, "Engel und ich euch auch", "ɛŋ əl ʊnt ɪç ɔɪç aʊx" },
+        { T::German, "Christ singen Welt Vater über", "kʁɪst zɪŋ ən vɛlt fa tɐ y bɐ" },
+        { T::German, "groß Tag süßer Weihnacht", "gʁos tak zy sɐ vaɪ naxt" },
+        { T::German, "Freude Frieden Bäume Marien", "fʁɔɪ də fʁi dən bɔɪ mə ma ʁi ən" },
+        { T::German, "gehen geboren der Herz Kind", "ge ən gə bo ʁən deʁ hɛʁts kɪnt" },
+        { T::German, "Himmel Quelle zwölf jung", "hɪ məl kvɛ lə tsvœlf jʊŋ" },
+    };
+    for (const auto& w : words)
+    {
+        const auto got = sounds (w.text, w.tongue);
+        CHECK (got == w.ipa);
+        if (got != w.ipa)
+            std::printf ("     \"%s\": %s, expected %s\n", w.text, got.c_str(), w.ipa);
+    }
+
+    // where each syllable is, what passes through untouched, and lines
+    const std::string text = "Sanctus - ~ /lu/\nDe-o, mm!";
+    const auto t = phonetics::transcribe (text, T::Latin);
+    CHECK (t.pieces.size() == 8);
+    CHECK (t.text == "/saŋk/ /tus/ - ~ /lu/ \n/dɛ/ /ɔ/ mm! ");
+    if (t.pieces.size() == 8)
+    {
+        CHECK (t.pieces[0].text == "Sanc" && t.pieces[1].text == "tus" && t.pieces[5].text == "De" && t.pieces[6].text == "o");
+        CHECK (! t.pieces[0].wordEnd && t.pieces[1].wordEnd);
+        for (const auto& p : t.pieces)
+            CHECK (text.substr (p.start, p.end - p.start) == p.text && t.text.compare (p.outStart, 1, p.ipa.empty() ? p.text.substr (0, 1) : "/") == 0);
+    }
+
+    // whatever the text, every syllable has one vowel, in letters the core knows, and nothing crashes
+    uint32_t seed = 7;
+    auto next = [&seed] (uint32_t n) { return (seed = seed * 1664525u + 1013904223u) / 65536u % n; };
+    static const char* letters[] = { "a", "e", "i", "o", "u", "y", "b", "c", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "q", "r", "s", "t", "u", "v", "w", "x",
+                                     "z", "ß", "ñ", "ä", "ö", "ü", "é", "í", "ù", "œ", "Æ", "-", "'", " ", "\n", "i", "e", "a", "\xff", "ē", "漢" };
+    static const char* known[] = { "aɪ", "aʊ", "ɔɪ", "eɪ", "oʊ", "ts", "dz", "tʃ", "dʒ", "pf", "a", "e", "i", "o", "u", "y", "ø", "œ", "ɛ", "ɔ", "ə", "ɐ", "ɪ", "ʊ",
+                                   "p", "b", "t", "d", "k", "g", "m", "n", "ɲ", "ŋ", "f", "v", "ð", "s", "z", "ʃ", "ç", "ʝ", "x", "ɣ", "ʁ", "h", "w", "j", "l", "ʎ", "ɾ", "r", "β" };
+    bool good = true;
+    for (int round = 0; round < 40000; ++round)
+    {
+        std::string s;
+        for (uint32_t i = 0, n = 1 + next (14); i < n; ++i)
+            s += letters[next (std::size (letters))];
+        const auto r = phonetics::transcribe (s, (T) next (4));
+        uint32_t last = 0;
+        for (const auto& p : r.pieces)
+        {
+            good &= p.start >= last && p.end > p.start && p.end <= s.size();
+            last = p.start;
+            if (p.ipa.empty())
+                continue;
+            size_t at = 0;
+            int vowels = 0;
+            while (at < p.ipa.size())
+            {
+                size_t k = 0;
+                while (k < std::size (known) && p.ipa.compare (at, std::strlen (known[k]), known[k]) != 0)
+                    ++k;
+                if (k == std::size (known))
+                    break;
+                vowels += k < 5 || (k >= 10 && k < 24) ? 1 : 0;
+                at += std::strlen (known[k]);
+            }
+            if (at < p.ipa.size() || vowels != 1)
+            {
+                if (good)
+                    std::printf ("     %s -> /%s/ has %d vowels\n", s.c_str(), p.ipa.c_str(), vowels);
+                good = false;
+            }
+        }
+    }
+    CHECK (good);
+}
+
+static void testCues()
+{
+    std::printf ("words in time with the song\n");
+    std::string text = "[1] Glo-ri-a\n[3.2]De-o [x] [0] [4.1.3] A-men [12";
+    const auto before = text.size();
+    auto cues = extractCues (text);
+    CHECK (text.size() == before && text.find ("[1]") == std::string::npos && text.find ("[x] [0]") != std::string::npos && text.find ("[12") != std::string::npos);
+    CHECK (cues.size() == 3);
+    CHECK (cues[1].bar == 3 && cues[1].beat == 2 && cues[1].sixteenth == 1 && cues[2].sixteenth == 3);
+
+    cues = { { 9, 1, 1, 30 }, { 1, 1, 1, 0 }, { 5, 3, 1, 10 } };
+    sortCues (cues);
+    SongFollower f;
+    f.setSampleRate (48000);
+    SongPosition p;
+    p.barsPerSample = 1.0 / 96000.0; // 120 bpm, 4/4
+    const std::vector<SongCue> none;
+    CHECK (f.begin (&cues, p, 480) == -1); // stopped
+    p.playing = true;
+    CHECK (f.begin (&none, p, 480) == -1);
+    CHECK (f.begin (&cues, p, 480) == 0); // the song starts
+    CHECK (f.at (479, false) == -1);
+
+    // played through in blocks: each cue once, at its sample
+    int fired = 0;
+    bool exact = true;
+    for (int block = 1; block < 1000; ++block)
+    {
+        p.bars = block * 480 / 96000.0;
+        exact &= f.begin (&cues, p, 480) == -1;
+        for (int s = 0; s < 480; ++s)
+            if (const int item = f.at (s, false); item >= 0)
+            {
+                ++fired;
+                const int sample = block * 480 + s;
+                exact &= (item == 10 && std::abs (sample - (4 * 96000 + 48000)) <= 1) || (item == 30 && std::abs (sample - 8 * 96000) <= 1);
+            }
+    }
+    CHECK (exact && fired == 1); // bar 9 is still ahead
+
+    // starting in the middle, jumping back, and a note a hair before its bar
+    p.bars = 6.25;
+    CHECK (f.begin (&cues, p, 480) == 10);
+    p.bars = 0.5;
+    CHECK (f.begin (&cues, p, 480) == 0);
+    p.bars = 8 - 0.05;
+    CHECK (f.begin (&cues, p, 4800) == 10);
+    CHECK (f.at (0, true) == -1);    // 100 ms early: still the old line
+    CHECK (f.at (2400, true) == 30); // 50 ms early: the new one
+    CHECK (f.at (4799, false) == -1); // and not a second time
+
+    // 6/8: beat 4 is the middle of the bar
+    std::vector<SongCue> six { { 2, 4, 1, 5 } };
+    p.beatsPerBar = 6;
+    p.sixteenthsPerBar = 12;
+    p.bars = 1.4;
+    CHECK (f.begin (&six, p, 4800) == 0);
+    CHECK (f.at (9599, false) == -1 && f.at (9601, false) == 5);
+}
+
+static void testHarmonizer()
+{
+    std::printf ("auto harmony\n");
+    using H = HarmonyStyle;
+    auto parts = [] (int melody, H style, int key = 0, int scale = 0) {
+        std::array<int, Harmonizer::kParts> out {};
+        const int n = Harmonizer::parts (melody, { style, key, scale }, out);
+        return std::vector<int> (out.begin(), out.begin() + n);
+    };
+    using V = std::vector<int>;
+    CHECK (parts (72, H::Off).empty());
+    CHECK (parts (72, H::Octave) == V { 60 });
+    CHECK (parts (72, H::Thirds) == V { 69 } && parts (71, H::Thirds) == V { 67 } && parts (72, H::Thirds, 0, 1) == V { 68 });
+    CHECK (parts (72, H::Sixths) == V { 64 });
+    CHECK (parts (67, H::Organum, 0) == (V { 62, 55 }));
+    CHECK (parts (79, H::Close) == (V { 76, 72 }));
+    CHECK (parts (74, H::Thirds, 2) == V { 71 }); // D major: B
+    CHECK (parts (72, H::Hymn) == (V { 67, 64, 48 }));  // C E G C
+    CHECK (parts (71, H::Hymn) == (V { 67, 62, 55 }));  // B over G major
+    CHECK (parts (77, H::Hymn) == (V { 72, 69, 53 }));  // F major
+    CHECK (parts (71, H::Hymn, 9, 2) == (V { 68, 64, 52 })); // A minor: E major with its G sharp
+
+    bool good = true;
+    for (int style = 1; style <= 6; ++style)
+        for (int key = 0; key < 12; ++key)
+            for (int scale = 0; scale < 5; ++scale)
+                for (int m = 0; m < 128; ++m)
+                {
+                    const auto n = parts (m, (H) style, key, scale);
+                    for (size_t i = 0; i < n.size(); ++i)
+                        good &= n[i] >= 0 && n[i] < m && (i == 0 || n[i] < n[i - 1]);
+                    good &= m < 48 || n.size() == (size_t) (style == 6 ? 3 : style >= 4 ? 2 : 1);
+                }
+    CHECK (good); // in range, below the melody, in order, no part missing
+}
+
 int main()
 {
     testChoirOrder();
@@ -292,6 +503,9 @@ int main()
     testSustain();
     testHarmony();
     testMpeZones();
+    testLanguages();
+    testCues();
+    testHarmonizer();
     std::printf ("\n%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

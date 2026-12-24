@@ -25,7 +25,10 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
 - **Lyrics**:
   - Hyphenate words into syllables, and use `-` to hold a vowel over several notes (melisma).
   - `/ipa/` sets exact sounds, and each new line is a phrase.
-  - English pronunciation comes from the CMU dictionary. French, Turkish and Finnish have their own rules, and Auto detects the language.
+  - English pronunciation comes from the CMU dictionary. French, Turkish, Finnish, church Latin, Italian, German and Spanish have their own rules.
+  - Bar numbers in the lyrics (`[9]`) keep the words in time with your song.
+  - Auto harmony: play a melody with one finger and the choir adds the parts, up to a four-part hymn.
+  - Scala scales and MTS-ESP tuning.
   - Lyrics can advance per chord, per note, or per angel (for counterpoint).
 - **Lyric keyswitches** (12 keys, C1 by default): restart, previous or next line, previous syllable, repeat, and jump to lines 1–7. Click any syllable in the editor to jump to it.
 

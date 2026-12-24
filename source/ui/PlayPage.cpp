@@ -24,11 +24,16 @@ PlayPage::PlayPage (Ui& u)
       mpe (u, pid::mpe, "MPE"),
       slide (u, pid::slideTarget, "Slide (CC74) moves"),
       mpeBend (u, pid::mpeBendRange, "Note bend"),
-      slideAmt (u, pid::slideAmt, "Slide amount")
+      slideAmt (u, pid::slideAmt, "Slide amount"),
+      harmony (u, pid::harmony, "Parts under your melody"),
+      harmonyKey (u, pid::harmonyKey, "Key"),
+      harmonyScale (u, pid::harmonyScale, "Scale"),
+      tuning (u.proc.engine.tuning, "Tuning...")
 {
     for (auto* c : std::initializer_list<juce::Component*> { &alloc, &steal, &legato, &fold, &glide, &window, &bend, &vib, &modVib, &press, &vel,
                                                              &transpose, &fine, &a4, &brilliance, &quality, &multicore, &learnList, &clearAll,
-                                                             &allocHelp, &engineInfo, &mpe, &slide, &mpeBend, &slideAmt, &mpeInfo })
+                                                             &allocHelp, &engineInfo, &mpe, &slide, &mpeBend, &slideAmt, &mpeInfo,
+                                                             &harmony, &harmonyKey, &harmonyScale, &tuning })
         addAndMakeVisible (c);
     allocHelp.setFont (juce::FontOptions (14.0f));
     allocHelp.setColour (juce::Label::textColourId, Colours::textDim);
@@ -54,6 +59,9 @@ PlayPage::PlayPage (Ui& u)
     learnList.setOpaque (false);
     learnList.setRowHeight (26);
     clearAll.onClick = [this] { ui.proc.midiLearn.clearAll(); };
+    harmony.setTooltip ("Play a melody with one finger and the other angels add the parts below it. Choir order gives each part "
+                        "to the angel that suits it. Not used with Unison or one MIDI channel per angel.");
+    tuning.onTuningChanged = [this] { ui.proc.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true)); };
 }
 
 void PlayPage::paint (juce::Graphics& g)
@@ -63,6 +71,8 @@ void PlayPage::paint (juce::Graphics& g)
     r.removeFromLeft (10);
     auto col2 = r.removeFromLeft ((r.getWidth() - 10) / 2);
     r.removeFromLeft (10);
+    drawSection (g, col1.removeFromBottom (harmonyHeight), "Auto harmony");
+    col1.removeFromBottom (10);
     drawSection (g, col1, "Voice allocation");
     auto expr = col2.removeFromTop (col2.getHeight() / 2);
     drawSection (g, expr, "Expression");
@@ -83,10 +93,16 @@ void PlayPage::paint (juce::Graphics& g)
 void PlayPage::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    auto col1 = r.removeFromLeft (r.getWidth() / 3).reduced (12, 30);
+    auto col1 = r.removeFromLeft (r.getWidth() / 3);
+    auto harm = col1.removeFromBottom (harmonyHeight).reduced (12, 0).withTrimmedTop (30).withTrimmedBottom (8);
+    col1 = col1.reduced (12, 30);
     r.removeFromLeft (10);
     auto col2 = r.removeFromLeft ((r.getWidth() - 10) / 2);
     r.removeFromLeft (10);
+
+    harmony.setBounds (harm.removeFromTop (48));
+    harm.removeFromTop (6);
+    layoutRow (harm.removeFromTop (48), { &harmonyKey, &harmonyScale });
 
     alloc.setBounds (col1.removeFromTop (48));
     col1.removeFromTop (6);
@@ -107,7 +123,9 @@ void PlayPage::resized()
     layoutRow (eng.removeFromTop (kh), { &transpose, &fine, &a4, &brilliance });
     eng.removeFromTop (6);
     quality.setBounds (eng.removeFromTop (48));
-    multicore.setBounds (eng.removeFromTop (26));
+    auto engRow = eng.removeFromTop (26);
+    tuning.setBounds (engRow.removeFromRight (110));
+    multicore.setBounds (engRow);
     engineInfo.setBounds (eng);
 
     auto mpeArea = r.removeFromTop (mpeHeight).reduced (12, 30);
@@ -158,7 +176,7 @@ void PlayPage::refresh()
     info << "Voice rendered at " << juce::String (ui.snap.internalRate / 1000.0, 1) << " kHz, "
          << (int) std::thread::hardware_concurrency() << " CPU threads available.\n"
          << "Classic quality matches the web app exactly and costs least; High renders at the host rate.\n"
-         << "Per-angel direct outputs can be enabled in your host (they leave the main mix).";
+         << "Per-angel direct outputs can be enabled in your host (dry copies; the main mix stays complete).";
     if (learning.isNotEmpty())
         if (auto* p = ui.param (learning))
             info = "Waiting for a controller for \"" + p->getName (64) + "\"...\n\n" + info;

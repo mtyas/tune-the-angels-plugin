@@ -1,6 +1,10 @@
 // Headless smoke test of the complete plugin processor: plays MIDI through every mode and allocation,
 // checks the audio is finite, audible and bounded, round-trips the state, loads every factory preset,
 // exercises undo, opens/closes the editor and checks shutdown does not hang.
+#if defined (__APPLE__)
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
+#include <atomic>
 #include <cstdio>
 #include <thread>
 
@@ -323,25 +327,237 @@ void runRenders (const juce::File& dir)
 }
 } // namespace
 
-static void runTests();
+static void runTests (const juce::String& part);
 
-int main()
+// No argument runs everything; "features" (harmony, tuning, words in time) and "basics" are the two halves
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    std::thread t ([] {
+    std::atomic<bool> finished { false };
+    const juce::String part (argc > 1 ? argv[1] : "");
+    std::thread t ([&finished, part] {
         const auto dir = juce::SystemStats::getEnvironmentVariable ("TTA_RENDER_DIR", {});
         if (dir.isNotEmpty())
             runRenders (juce::File (dir));
         else
-            runTests();
+            runTests (part);
+        finished = true;
         juce::MessageManager::getInstance()->stopDispatchLoop();
     });
+   #if defined (__APPLE__)
+    // In a console program JUCE's dispatch loop returns at once on macOS, so run the main loop directly
+    while (! finished)
+        CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.02, false);
+   #else
     juce::MessageManager::getInstance()->runDispatchLoop();
+   #endif
     t.join();
     return failures == 0 ? 0 : 1;
 }
 
-static void runTests()
+namespace
+{
+/** The keys being sung, lowest first */
+std::vector<int> sungKeys (TuneTheAngelsProcessor& p, double seconds, juce::MidiBuffer m)
+{
+    render (p, seconds, m);
+    tta::StageSnapshot snap;
+    CHECK (p.engine.readSnapshot (snap));
+    std::vector<int> keys;
+    for (const auto& a : snap.angels)
+        if (a.voiced)
+            keys.push_back (a.key);
+    std::sort (keys.begin(), keys.end());
+    return keys;
+}
+
+void testHarmony (TuneTheAngelsProcessor& p)
+{
+    std::printf ("auto harmony\n");
+    using V = std::vector<int>;
+    setParam (p, "mode", 0.0f);
+    setParam (p, "alloc", 0.0f);
+    setParam (p, "harmony", 6.0f); // hymn, in C major
+    pumpMessages (20);
+    CHECK (sungKeys (p, 0.2, chord ({ 72 })) == (V { 48, 64, 67, 72 }));
+
+    // the next note before the first is let go, as in legato playing
+    CHECK (sungKeys (p, 0.2, chord ({ 71 })).size() == 4);
+    CHECK (sungKeys (p, 0.2, chord ({ 72 }, false)) == (V { 55, 62, 67, 71 }));
+    CHECK (sungKeys (p, 0.2, chord ({ 71 }, false)).empty());
+
+    // switching harmony off while a note is held must not leave a part hanging
+    CHECK (sungKeys (p, 0.2, chord ({ 72 })).size() == 4);
+    setParam (p, "harmony", 0.0f);
+    CHECK (sungKeys (p, 0.2, chord ({ 72 }, false)).empty());
+
+    // playing a key that is already sounding as a harmony part, then letting it go
+    setParam (p, "harmony", 1.0f); // octave below
+    CHECK (sungKeys (p, 0.2, chord ({ 72 })) == (V { 60, 72 }));
+    CHECK (sungKeys (p, 0.2, chord ({ 60 })).size() >= 2);
+    sungKeys (p, 0.2, chord ({ 60 }, false));
+    CHECK (sungKeys (p, 0.2, chord ({ 72 }, false)).empty());
+
+    // a long random performance ends in silence
+    for (int alloc : { 0, 1, 2, 3, 4, 5, 6, 7, 8 })
+    {
+        setParam (p, "alloc", (float) alloc);
+        juce::Random rng (alloc + 1);
+        std::array<bool, 128> down {};
+        for (int i = 0; i < 300; ++i)
+        {
+            setParam (p, "harmony", (float) (i / 40 % 7));
+            const int k = 48 + rng.nextInt (36);
+            down[(size_t) k] = ! down[(size_t) k];
+            render (p, 0.006, chord ({ k }, down[(size_t) k]));
+        }
+        juce::MidiBuffer off;
+        for (int k = 0; k < 128; ++k)
+            if (down[(size_t) k])
+                off.addEvent (juce::MidiMessage::noteOff (1, k), 0);
+        CHECK (sungKeys (p, 0.1, off).empty());
+    }
+    setParam (p, "alloc", 0.0f);
+    setParam (p, "harmony", 0.0f);
+    render (p, 0.1);
+}
+
+void testTuning (TuneTheAngelsProcessor& p)
+{
+    std::printf ("tuning\n");
+    tta::StageSnapshot snap;
+    auto pitch = [&] {
+        CHECK (p.engine.readSnapshot (snap));
+        for (const auto& a : snap.angels)
+            if (a.voiced)
+                return (double) a.pitch;
+        return -1.0;
+    };
+    setParam (p, "glide", 0.0f);
+    render (p, 0.3, chord ({ 64 }));
+    CHECK (std::abs (pitch() - 64.0) < 0.01);
+
+    // quarter-comma meantone while the note sounds: E is 386.3 cents above C, and A keeps its 440 Hz
+    onMessageThread ([&] {
+        CHECK (p.engine.tuning.setScale ("! m.scl\nmeantone\n12\n76.0\n193.2\n310.3\n386.3\n503.4\n579.5\n696.6\n772.6\n889.7\n1006.8\n1082.9\n2/1\n", "Meantone").isEmpty());
+    });
+    render (p, 0.3);
+    CHECK (std::abs (pitch() - (69.0 - 8.897 + 3.863)) < 0.01);
+    render (p, 0.3, chord ({ 64 }, false));
+
+    juce::MemoryBlock state;
+    onMessageThread ([&] {
+        p.getStateInformation (state);
+        TuneTheAngelsProcessor q;
+        q.setStateInformation (state.getData(), (int) state.getSize());
+        CHECK (q.engine.tuning.toText() == p.engine.tuning.toText() && q.engine.tuning.getName() != "Standard");
+        p.setCurrentProgram (1); // a preset leaves the tuning alone
+        CHECK (p.engine.tuning.getName() != "Standard");
+        p.engine.tuning.setStandard();
+    });
+    pumpMessages (50);
+}
+
+struct Transport : juce::AudioPlayHead
+{
+    double ppq = 0;
+    bool playing = true, countsBars = false;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo i;
+        i.setIsPlaying (playing);
+        i.setBpm (120.0);
+        i.setTimeSignature (TimeSignature { 4, 4 });
+        i.setPpqPosition (ppq);
+        if (countsBars)
+        {
+            i.setPpqPositionOfLastBarStart (std::floor (ppq / 4) * 4);
+            i.setBarCount ((juce::int64) std::floor (ppq / 4));
+        }
+        return i;
+    }
+};
+
+void testSong (TuneTheAngelsProcessor& p)
+{
+    std::printf ("languages, and words in time with the song\n");
+    setParam (p, "mode", 1.0f);
+    setParam (p, "alloc", 0.0f);
+    setParam (p, "lyricAdvance", 0.0f);
+    onMessageThread ([&] {
+        p.setText ("lang", 5); // Latin
+        p.setText ("lyrics", "[1] Gloria in excelsis\n[3] Ky-ri-e\n[5.3] Sanctus");
+    });
+    pumpMessages (300);
+    onMessageThread ([&] {
+        const auto& s = p.engine.syllables();
+        CHECK (s.size() == 12);
+        if (s.size() == 12)
+        {
+            CHECK (s[0].text == "Glo" && s[0].ipa == juce::String::fromUTF8 ("glɔ") && s[0].start == 4);
+            CHECK (s[7].text == "Ky" && s[7].line == 1 && s[10].text == "Sanc" && s[10].line == 2);
+        }
+    });
+
+    Transport t;
+    p.setPlayHead (&t);
+    auto play = [&] (double fromBar, double toBar) { // counted from 0
+        juce::AudioBuffer<float> b (2, kBlock);
+        juce::MidiBuffer none;
+        for (t.ppq = fromBar * 4; t.ppq < toBar * 4; t.ppq += kBlock / kRate * 2.0)
+        {
+            b.clear();
+            p.processBlock (b, none);
+        }
+    };
+    tta::StageSnapshot snap;
+    auto next = [&] { // the syllable a note played now would sing
+        juce::AudioBuffer<float> b (2, kBlock);
+        auto on = chord ({ 60 }), off = chord ({ 60 }, false);
+        p.processBlock (b, on);
+        t.ppq += kBlock / kRate * 2.0;
+        for (int i = 0; i < 12; ++i, t.ppq += kBlock / kRate * 2.0)
+        {
+            juce::MidiBuffer none;
+            b.clear();
+            p.processBlock (b, i == 11 ? off : none);
+        }
+        CHECK (p.engine.readSnapshot (snap));
+        return snap.cursor;
+    };
+    for (const bool counts : { false, true })
+    {
+        t.countsBars = counts;
+        play (0.0, 1.0);
+        CHECK (next() == 0);
+        CHECK (next() == 1);
+        play (t.ppq / 4, 2.1);
+        CHECK (next() == 7); // bar 3
+        CHECK (next() == 8);
+        play (t.ppq / 4, 4.4);
+        CHECK (next() == 9); // bar 5, but not yet beat 3
+        play (t.ppq / 4, 4.6);
+        CHECK (next() == 10);
+        play (2.5, 2.6); // the user goes back
+        CHECK (next() == 7);
+        play (0.0, 0.1);
+        CHECK (next() == 0);
+    }
+    t.playing = false;
+    CHECK (next() == 1); // stopped: the words go on as before
+
+    // spoken lines follow too
+    setParam (p, "mode", 2.0f);
+    onMessageThread ([&] { p.setText ("speech", "one\n\n[2] two\nthree"); });
+    pumpMessages (300);
+    CHECK (render (p, 0.3, chord ({ 60 })).finite);
+    render (p, 0.1, chord ({ 60 }, false));
+    p.setPlayHead (nullptr);
+    setParam (p, "mode", 1.0f);
+}
+} // namespace
+
+static void runTests (const juce::String& part)
 {
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     {
@@ -351,6 +567,20 @@ static void runTests()
         p.setPlayConfigDetails (0, 2, kRate, kBlock);
         p.prepareToPlay (kRate, kBlock);
         pumpMessages (300); // voices, lyrics, dictionary
+
+        if (part != "basics")
+        {
+            testHarmony (p);
+            testTuning (p);
+            testSong (p);
+        }
+        if (part == "features")
+        {
+            onMessageThread ([&] { proc.reset(); });
+            std::printf ("\n%d checks, %d failed\n", checks, failures);
+            return;
+        }
+        for (int second = 0; second < 25 && render (p, 1.0).peak > 1e-4f; ++second) {} // let the cathedral die away
 
         std::printf ("silence before notes\n");
         auto s = render (p, 0.5);
@@ -488,6 +718,26 @@ static void runTests()
         render (p, 0.1, chord ({ 48, 60, 64, 67 }, false));
         setParam (p, "experience", 1.0f);
         setParam (p, "backing", 0.0f);
+
+        std::printf ("a project from before auto harmony\n");
+        onMessageThread ([&] {
+            TuneTheAngelsProcessor q;
+            juce::MemoryBlock old;
+            q.getStateInformation (old);
+            auto xml = juce::AudioProcessor::getXmlFromBinary (old.getData(), (int) old.getSize());
+            CHECK (xml != nullptr);
+            if (xml != nullptr)
+            {
+                for (const char* gone : { "harmony", "harmonyKey", "harmonyScale" })
+                    xml->removeChildElement (xml->getChildByAttribute ("id", gone), true);
+                xml->removeAttribute ("tuning");
+                juce::AudioProcessor::copyXmlToBinary (*xml, old);
+                setParam (q, "harmony", 4.0f);
+                q.setStateInformation (old.getData(), (int) old.getSize());
+                CHECK ((int) q.apvts.getRawParameterValue ("harmony")->load() == 0);
+                CHECK (q.engine.tuning.getName() == "Standard");
+            }
+        });
 
         std::printf ("state round trip\n");
         setParam (p, "reverbLevel", 9.0f);

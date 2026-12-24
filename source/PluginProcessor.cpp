@@ -168,7 +168,23 @@ void TuneTheAngelsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 host.bpm = *bpm;
             if (pos->getIsPlaying())
                 if (auto ppq = pos->getPpqPosition())
+                {
                     host.ppq = *ppq;
+                    const auto sig = pos->getTimeSignature().orFallback (juce::AudioPlayHead::TimeSignature { 4, 4 });
+                    if (sig.numerator > 0 && sig.denominator > 0 && host.bpm > 0)
+                    {
+                        auto& song = host.song;
+                        const double quarters = 4.0 * sig.numerator / sig.denominator;
+                        const double barStart = pos->getPpqPositionOfLastBarStart().orFallback (std::floor (*ppq / quarters) * quarters);
+                        // hosts that count the bars know about time signature changes before this one
+                        const double bar = pos->getBarCount().hasValue() ? (double) *pos->getBarCount() : std::round (barStart / quarters);
+                        song.playing = true;
+                        song.bars = bar + (*ppq - barStart) / quarters;
+                        song.barsPerSample = host.bpm / 60.0 / getSampleRate() / quarters;
+                        song.beatsPerBar = sig.numerator;
+                        song.sixteenthsPerBar = 4.0 * quarters;
+                    }
+                }
         }
 
     auto mainBus = getBusBuffer (buffer, false, 0);
@@ -229,6 +245,7 @@ void TuneTheAngelsProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty ("version", TTA_VERSION_STRING, nullptr);
+    state.setProperty ("tuning", engine.tuning.toText(), nullptr);
     state.removeChild (state.getChildWithName ("MIDILEARN"), nullptr);
     state.removeChild (state.getChildWithName ("PRESETS"), nullptr);
     state.removeChild (state.getChildWithName ("UI"), nullptr);
@@ -251,7 +268,13 @@ void TuneTheAngelsProcessor::setStateInformation (const void* data, int size)
     tree.removeChild (learn, nullptr);
     tree.removeChild (pre, nullptr);
     tree.removeChild (ui, nullptr);
+    // a parameter this project was saved without didn't exist yet: it gets its default
+    for (auto* q : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (q))
+            if (! tree.getChildWithProperty ("id", rp->paramID).isValid())
+                rp->setValueNotifyingHost (rp->getDefaultValue());
     apvts.replaceState (tree);
+    engine.tuning.fromText (tree.getProperty ("tuning").toString());
     midiLearn.fromValueTree (learn);
     presets.fromValueTree (pre);
     if (ui.isValid())
