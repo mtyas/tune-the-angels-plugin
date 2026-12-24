@@ -64,14 +64,14 @@ jobs:
         # on Linux the LV2 step loads the plugin (with its web view), which needs a display
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then DISPLAY_WRAPPER="xvfb-run -a"; else DISPLAY_WRAPPER=""; fi
-          $DISPLAY_WRAPPER cmake --build build --config Release --parallel 4
+          .github/scripts/run.sh $DISPLAY_WRAPPER cmake --build build --config Release --parallel 4
 
       - name: Unit tests
         shell: bash
         # the smoke test opens the editor window; the Linux runner has no desktop for it
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then EXCLUDE="-E SmokeTest"; else EXCLUDE=""; fi
-          ctest --test-dir build -C Release --output-on-failure --timeout 600 $EXCLUDE
+          .github/scripts/run.sh ctest --test-dir build -C Release --output-on-failure --timeout 600 $EXCLUDE
 
       - name: Package
         shell: bash
