@@ -97,6 +97,10 @@ jobs:
           # Zipped here because GitHub drops the executable permission of loose files, so the app would not start
           (cd dist && cmake -E tar cf "../TuneTheAngels-${{ matrix.name }}.zip" --format=zip .)
 
+      - name: Validate plugins (pluginval, clap-validator)
+        shell: bash
+        run: .github/scripts/validate-plugins.sh dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: TuneTheAngels-${{ matrix.name }}
