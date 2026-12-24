@@ -82,7 +82,28 @@ The page has two parts:
 - A lone `-`, `_` or `~` holds the previous vowel over extra notes (a melisma): `Glo - - - ri-a`.
 - `/ipa/` writes exact sounds, for example `/ɡloːri.a/`.
 - Each **line** is a phrase. The keyswitches and the *Prev/Next line* buttons jump between lines.
-- **Language**: *Auto* detects the language. English uses the CMU Pronouncing Dictionary, which loads in the background on first use. French, Turkish and Finnish use their own letter-to-sound rules.
+- **Language**: *Auto* detects the language, but it doesn't recognise Latin, Italian, German or Spanish, so choose those yourself. English uses the CMU Pronouncing Dictionary, which loads in the background on first use. Every other language uses its own letter-to-sound rules:
+  - **Latin** is sung the way choirs sing it in church: *caelum* is "che-lum", *Agnus* is "a-nyus", *gratia* is "gra-tsi-a".
+  - **Spanish** uses the *s* of Latin America, not the *th* of Spain.
+  - **Italian** and **German** follow the standard language. German spelling doesn't always show where a word is joined, so write a hyphen there if a sound comes out wrong (`Weih-nachts-tag`).
+  - In these four languages, words you don't hyphenate are split into syllables for you: `Gloria` takes three notes. If you do hyphenate, each part is exactly one note.
+  - For a word the rules get wrong, write its `/ipa/`.
+
+#### Words in time with the song
+Write a bar number in square brackets, and the words after it start at that bar while your DAW plays:
+
+```
+[1] Glo-ri-a in ex-cel-sis De-o
+[9] Et in ter-ra pax
+[17.3] ho-mi-ni-bus
+```
+
+- `[9]` is bar 9, `[17.3]` is bar 17, beat 3, and `[17.3.2]` is its second sixteenth. Count them as your DAW shows them.
+- Start playback anywhere, loop, or jump: the choir always has the right line. Before the first bar number, the words start from the beginning.
+- A note played up to 60 ms before the bar already sings the new words.
+- When the song is stopped, the words advance as usual.
+- If your song changes time signature, the count relies on your DAW reporting bar numbers. If the words come in at the wrong bar, adjust the numbers.
+- This also works in **Spoken text**, where it chooses the line.
 
 The chips under the editor show every syllable. The current one glows, and you can **click a chip to jump there**.
 
@@ -128,6 +149,22 @@ When **Lyric keyswitches** is on, 12 keys starting at the **Keyswitch base** (C1
 - **Chord window**: notes struck within this time count as one chord. They share a syllable and re-voice without sliding.
 - **Fold notes into range**: notes outside an angel's range are moved by octaves until they fit.
 
+### Auto harmony
+Play a melody with one finger, and the other angels add the parts below it.
+
+| Parts | What they sing |
+|---|---|
+| **Octave below** | The melody an octave lower |
+| **Thirds**, **Sixths** | A third or a sixth below, in the key |
+| **Organum** | A fourth and an octave below, like medieval chant |
+| **Close harmony** | The next two notes of the chord under the melody |
+| **Hymn** | Alto, tenor and bass, with the root of the chord in the bass |
+
+- Set the **Key** and **Scale** of your song (major, minor, harmonic minor, Dorian, Mixolydian). All three can be automated, for a change of key.
+- The parts follow your newest note. If you hold other keys, they keep singing too, and the usual stealing rules apply when there are more than four notes.
+- **Choir order** suits it best: the bass goes to Angel 1 and the melody to the highest.
+- It doesn't work with the **Unison** and **MIDI channel** allocations. With **Key split**, a part is only sung if an angel's range covers it.
+
 ### Expression
 - **Bend range**: 0–24 semitones.
 - **Sung vibrato**: the natural vibrato depth.
@@ -158,6 +195,10 @@ Tips:
 
 ### Tuning and engine
 - **Transpose**, **Fine tune**, **A4**: global tuning (A4 from 415 to 466 Hz, for baroque or modern pitch).
+- **Tuning...**: sing in other temperaments and scales.
+  - Choose a built-in scale, or load a Scala file (`.scl`, with an optional `.kbm` keyboard map).
+  - If an **MTS-ESP** master runs in your session, the choir follows it. You can turn that off in the same menu.
+  - The tuning is saved with the project, not in presets.
 - **Brilliance**: smooths the voice's top end. The web app used 3770 Hz.
 - **Voice quality**:
   - *Classic* renders the voices at 30.5 kHz, exactly like the web app, and is the cheapest.

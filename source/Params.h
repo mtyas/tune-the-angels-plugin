@@ -55,6 +55,10 @@ namespace pid
     inline constexpr const char* festiveVol = "festiveVol";
     inline constexpr const char* backing = "backing";
     inline constexpr const char* backingVol = "backingVol";
+    // auto harmony
+    inline constexpr const char* harmony = "harmony";
+    inline constexpr const char* harmonyKey = "harmonyKey";
+    inline constexpr const char* harmonyScale = "harmonyScale";
 
     // per angel, prefixed a1_ .. a4_
     inline constexpr const char* on = "on";
@@ -87,6 +91,9 @@ const juce::StringArray& advanceNames();
 const juce::StringArray& reverbStageNames();
 const juce::StringArray& mpeNames();
 const juce::StringArray& slideNames();
+const juce::StringArray& harmonyNames();
+const juce::StringArray& keyNames();
+const juce::StringArray& scaleNames();
 
 /** Settings that describe the player's controller rather than the sound (MPE): presets leave them alone. */
 bool isControllerSetting (const juce::String& paramId);
@@ -116,7 +123,7 @@ struct ParamRefs
     std::atomic<float>*mode, *alloc, *steal, *legato, *glide, *chordWindow, *lyricAdvance, *bendRange, *mpe, *mpeBendRange, *slideTarget, *slideAmt, *vibrato, *modVibrato,
         *pressureAmt, *velSens, *keyswitch, *ksBase, *rangeFold, *speechRate, *transpose, *fineTune, *a4, *brilliance, *quality,
         *multicore, *masterVol, *width, *reverbLevel, *reverbMix, *shimmer, *ensemble, *warmth, *silk, *comp, *limiter, *experience, *bloom, *growth, *harmonyFx,
-        *festiveVol, *backing, *backingVol;
+        *festiveVol, *backing, *backingVol, *harmony, *harmonyKey, *harmonyScale;
 
     struct Angel
     {

@@ -5,6 +5,7 @@
 #include <juce_core/juce_core.h>
 #include <tta_core.h>
 #include "../Common.h"
+#include "SongFollower.h"
 
 namespace tta
 {
@@ -14,6 +15,7 @@ struct LyricsPack
     uint32_t count = 0;
     std::vector<uint8_t> melisma;
     std::vector<uint32_t> lineStarts; // first syllable index of each line
+    std::vector<SongCue> cues;        // "[9]": what follows starts at bar 9
     ~LyricsPack()
     {
         if (lyrics != nullptr)
@@ -33,6 +35,7 @@ struct SpeechPack
 {
     std::array<TtaSpeech*, kAngels> speech {};
     uint32_t lines = 0;
+    std::vector<SongCue> cues;
     ~SpeechPack()
     {
         for (auto* s : speech)

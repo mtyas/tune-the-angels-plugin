@@ -83,6 +83,24 @@ const juce::StringArray& slideNames()
     return s;
 }
 
+const juce::StringArray& harmonyNames()
+{
+    static const juce::StringArray s { "Off", "Octave below", "Thirds", "Sixths", "Organum (fourth and octave)", "Close harmony (3 parts)", "Hymn (4 parts)" };
+    return s;
+}
+
+const juce::StringArray& keyNames()
+{
+    static const juce::StringArray s { "C", "C# / Db", "D", "D# / Eb", "E", "F", "F# / Gb", "G", "G# / Ab", "A", "A# / Bb", "B" };
+    return s;
+}
+
+const juce::StringArray& scaleNames()
+{
+    static const juce::StringArray s { "Major", "Minor", "Harmonic minor", "Dorian", "Mixolydian" };
+    return s;
+}
+
 bool isControllerSetting (const juce::String& id) { return id == pid::mpe || id == pid::mpeBendRange; }
 
 const std::array<AngelInfo, kAngels>& angelInfos()
@@ -227,6 +245,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                                             juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return v == 0 ? juce::String ("Omni") : juce::String (v); })));
         layout.add (std::move (g));
     }
+
+    // after everything else, so that the parameters of 1.0 keep their places
+    auto harm = std::make_unique<juce::AudioProcessorParameterGroup> ("harmony", "Auto harmony", "|");
+    harm->addChild (std::make_unique<APC> (id (pid::harmony), "Auto harmony", harmonyNames(), 0));
+    harm->addChild (std::make_unique<APC> (id (pid::harmonyKey), "Harmony key", keyNames(), 0));
+    harm->addChild (std::make_unique<APC> (id (pid::harmonyScale), "Harmony scale", scaleNames(), 0));
+    layout.add (std::move (harm));
     return layout;
 }
 
@@ -276,6 +301,9 @@ ParamRefs::ParamRefs (juce::AudioProcessorValueTreeState& s) : state (s)
     festiveVol = g (pid::festiveVol);
     backing = g (pid::backing);
     backingVol = g (pid::backingVol);
+    harmony = g (pid::harmony);
+    harmonyKey = g (pid::harmonyKey);
+    harmonyScale = g (pid::harmonyScale);
     for (int i = 0; i < kAngels; ++i)
     {
         auto a = [&] (const char* n) { return get (angelParam (i, n)); };

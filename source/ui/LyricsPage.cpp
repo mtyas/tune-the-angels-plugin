@@ -26,7 +26,8 @@ LyricsPage::LyricsPage (Ui& u)
     help.setText (juce::String::fromUTF8 (
                       "One syllable per note: split words with hyphens (Glo-ri-a). A lone - _ or ~ keeps the vowel over extra notes (melisma). "
                       "Write /ipa/ for exact sounds. Each line is a phrase: keyswitches jump between lines. "
-                      "English uses the CMU dictionary; French, Turkish and Finnish have their own rules."),
+                      "Start a line with [9] to sing it from bar 9 while your DAW plays ([9.3]: beat 3). "
+                      "Auto reads English and French; choose the language yourself for the others."),
                   juce::dontSendNotification);
     help.setFont (juce::FontOptions (13.0f));
     help.setColour (juce::Label::textColourId, Colours::textDim);
@@ -138,7 +139,7 @@ void LyricsPage::resized()
     auto top = left.removeFromTop (28);
     lang.setBounds (top.removeFromRight (160));
     left.removeFromTop (6);
-    help.setBounds (left.removeFromTop (54));
+    help.setBounds (left.removeFromTop (70));
     lyrics.setBounds (left.removeFromTop (left.getHeight() / 2));
     error.setBounds (left.removeFromTop (20));
     left.removeFromTop (6);

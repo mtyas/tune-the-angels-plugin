@@ -1,6 +1,7 @@
 // All editor pages and the header.
 #pragma once
 
+#include "TuningButton.h"
 #include "Widgets.h"
 
 namespace tta
@@ -228,6 +229,9 @@ private:
     Knob mpeBend, slideAmt;
     juce::Label mpeInfo;
     static constexpr int mpeHeight = 200;
+    Choice harmony, harmonyKey, harmonyScale;
+    TuningButton tuning;
+    static constexpr int harmonyHeight = 146;
     juce::ListBox learnList;
     juce::TextButton clearAll { "Forget all" };
     std::vector<MidiLearn::Mapping> maps;

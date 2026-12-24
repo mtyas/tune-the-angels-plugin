@@ -68,9 +68,9 @@ jobs:
 
       - name: Unit tests
         shell: bash
-        # the smoke test opens the editor window; only the Windows runner has a desktop for it
+        # the smoke test opens the editor window; the Linux runner has no desktop for it
         run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then EXCLUDE=""; else EXCLUDE="-E SmokeTest"; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then EXCLUDE="-E SmokeTest"; else EXCLUDE=""; fi
           ctest --test-dir build -C Release --output-on-failure --timeout 600 $EXCLUDE
 
       - name: Package
