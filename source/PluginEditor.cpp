@@ -41,11 +41,12 @@ TuneTheAngelsEditor::TuneTheAngelsEditor (TuneTheAngelsProcessor& p)
     keyboard.setWantsKeyboardFocus (false);
     addAndMakeVisible (keyboard);
 
+    const int lastWidth = (int) proc.uiState.getProperty ("w", 1280), lastHeight = (int) proc.uiState.getProperty ("h", 820); // setResizeLimits calls resized(), which stores the smallest size
     setResizable (true, true);
     setResizeLimits (980, 640, 2600, 1700);
     if (auto* c = getConstrainer())
         c->setMinimumOnscreenAmounts (60, 60, 60, 60);
-    setSize ((int) proc.uiState.getProperty ("w", 1280), (int) proc.uiState.getProperty ("h", 820));
+    setSize (lastWidth, lastHeight);
     setWantsKeyboardFocus (true);
     startTimerHz (30);
 }

@@ -8,8 +8,8 @@ PlayPage::PlayPage (Ui& u)
       steal (u, pid::steal, "When every angel is busy"),
       legato (u, pid::legato, "Legato (slur instead of re-attack)"),
       fold (u, pid::rangeFold, "Fold notes into each angel's range"),
-      glide (u, pid::glide, "Glide"),
-      window (u, pid::chordWindow, "Chord window"),
+      glide (u, pid::glide, "Glide", Knob::Horizontal),
+      window (u, pid::chordWindow, "Chord window", Knob::Horizontal),
       bend (u, pid::bendRange, "Bend range"),
       vib (u, pid::vibrato, "Sung vibrato"),
       modVib (u, pid::modVibrato, "Mod wheel vib."),
@@ -54,6 +54,14 @@ PlayPage::PlayPage (Ui& u)
                         "applies to the zone's master channel. A controller that sends its range (RPN 0) overrides this.");
     slide.setTooltip ("What sliding a finger along the key (CC74) does: in Vowel mode it can move the angel's vowel from Ooh to Ee; "
                       "with lyrics or speech it brightens the voice.");
+    // the long names do not fit in half a column: the tooltip has the rest
+    for (auto* c : { &mpe, &slide })
+    {
+        const int chosen = c->combo().getSelectedId(); // changeItemText forgets it
+        for (int i = 0; i < c->combo().getNumItems(); ++i)
+            c->combo().changeItemText (c->combo().getItemId (i), c->combo().getItemText (i).upToFirstOccurrenceOf (" (", false, false));
+        c->combo().setSelectedId (chosen, juce::dontSendNotification);
+    }
     learnList.setModel (this);
     learnList.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     learnList.setOpaque (false);
@@ -95,7 +103,7 @@ void PlayPage::resized()
     auto r = getLocalBounds().reduced (10);
     auto col1 = r.removeFromLeft (r.getWidth() / 3);
     auto harm = col1.removeFromBottom (harmonyHeight).reduced (12, 0).withTrimmedTop (30).withTrimmedBottom (8);
-    col1 = col1.reduced (12, 30);
+    col1 = col1.reduced (12, 0).withTrimmedTop (30);
     r.removeFromLeft (10);
     auto col2 = r.removeFromLeft ((r.getWidth() - 10) / 2);
     r.removeFromLeft (10);
@@ -104,15 +112,17 @@ void PlayPage::resized()
     harm.removeFromTop (6);
     layoutRow (harm.removeFromTop (48), { &harmonyKey, &harmonyScale });
 
+    const int air = juce::jlimit (2, 14, (col1.getHeight() - 278) / 5); // more air in a taller window
     alloc.setBounds (col1.removeFromTop (48));
-    col1.removeFromTop (6);
-    allocHelp.setBounds (col1.removeFromTop (78));
+    col1.removeFromTop (air);
+    allocHelp.setBounds (col1.removeFromTop (74));
     steal.setBounds (col1.removeFromTop (48));
-    col1.removeFromTop (8);
-    legato.setBounds (col1.removeFromTop (26));
-    fold.setBounds (col1.removeFromTop (26));
-    col1.removeFromTop (8);
-    layoutRow (col1.removeFromTop (100), { &glide, &window });
+    col1.removeFromTop (air);
+    legato.setBounds (col1.removeFromTop (25));
+    fold.setBounds (col1.removeFromTop (25));
+    col1.removeFromTop (air);
+    glide.setBounds (col1.removeFromTop (24));
+    window.setBounds (col1.removeFromTop (24));
 
     auto expr = col2.removeFromTop (col2.getHeight() / 2).reduced (12, 30);
     const int kh = juce::jmin (100, expr.getHeight() / 2);
@@ -219,8 +229,8 @@ EffectsPage::EffectsPage (Ui& u)
       silk (u, pid::silk, "Silk"),
       master (u, pid::masterVol, "Master"),
       width (u, pid::width, "Stereo width"),
-      festive (u, pid::festiveVol, "Miracle volume"),
-      backingVol (u, pid::backingVol, "Backing volume"),
+      festive (u, pid::festiveVol, "Miracle volume", Knob::Horizontal),
+      backingVol (u, pid::backingVol, "Backing volume", Knob::Horizontal),
       comp (u, pid::comp, "Glue compressor"),
       limiter (u, pid::limiter, "Safety limiter"),
       bloom (u, pid::bloom, "Reverb blooms as a harmony nears"),
@@ -291,11 +301,12 @@ void EffectsPage::resized()
     auto fun = r.reduced (12, 30);
     experience.setBounds (fun.removeFromTop (48).withWidth (240));
     fun.removeFromTop (4);
-    funHelp.setBounds (fun.removeFromTop (48));
+    funHelp.setBounds (fun.removeFromTop (36));
     for (auto* t : { &bloom, &growth, &miracles, &backing })
         t->setBounds (fun.removeFromTop (26));
-    fun.removeFromTop (6);
-    layoutRow (fun.removeFromTop (juce::jmin (90, juce::jmax (0, fun.getHeight() - 160))), { &festive, &backingVol });
+    fun.removeFromTop (4);
+    festive.setBounds (fun.removeFromTop (24));
+    backingVol.setBounds (fun.removeFromTop (24));
     resetGrimoire.setBounds (r.reduced (12, 30).removeFromBottom (28).removeFromRight (170));
 }
 

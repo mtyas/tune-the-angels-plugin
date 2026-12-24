@@ -234,7 +234,11 @@ StagePage::StagePage (Ui& u) : Page (u)
     chord.setFont (juce::FontOptions (15.0f));
     chord.setColour (juce::Label::textColourId, Colours::gold);
     chord.setJustificationType (juce::Justification::centred);
-    for (auto* l : { &angelName, &angelStatus, &chord })
+    healthTitle.setText ("Vocal health", juce::dontSendNotification);
+    healthTitle.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    healthTitle.setColour (juce::Label::textColourId, Colours::textDim);
+    healthTitle.setBorderSize ({});
+    for (auto* l : { &angelName, &angelStatus, &chord, &healthTitle })
         addAndMakeVisible (l);
     for (auto& m : healths)
         addAndMakeVisible (m);
@@ -245,7 +249,7 @@ StagePage::StagePage (Ui& u) : Page (u)
         for (int k = 0; k < 5; ++k)
         {
             auto& kn = knobs[(size_t) (a * 5 + k)];
-            kn = std::make_unique<Knob> (ui, angelParam (a, names[k]), labels[k], Knob::Rotary, Colours::angel (a));
+            kn = std::make_unique<Knob> (ui, angelParam (a, names[k]), labels[k], k == 4 ? Knob::Horizontal : Knob::Rotary, Colours::angel (a));
             addChildComponent (*kn);
         }
 
@@ -479,7 +483,7 @@ void StagePage::paint (juce::Graphics& g)
 void StagePage::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    auto side = r.removeFromRight (280).reduced (14, 30);
+    auto side = r.removeFromRight (280).reduced (14, 0).withTrimmedTop (28).withTrimmedBottom (6);
     r.removeFromRight (10);
     auto bar = r.removeFromBottom (34);
     layoutRow (bar.removeFromLeft (juce::jmin (bar.getWidth(), 520)), { &viewAll, &xray, &hudBtn, &mode3d, &quality }, 6);
@@ -490,18 +494,19 @@ void StagePage::resized()
 
     angelName.setBounds (side.removeFromTop (28));
     angelStatus.setBounds (side.removeFromTop (22));
-    side.removeFromTop (8);
+    chord.setBounds (side.removeFromBottom (36));
+    const int spare = juce::jlimit (0, 100, side.getHeight() - 354);
+    side.removeFromTop (4);
     const int a = shownAngel < 0 ? 0 : shownAngel;
-    auto row1 = side.removeFromTop (100);
+    auto row1 = side.removeFromTop (92 + spare / 4);
     layoutRow (row1, { knobs[(size_t) (a * 5 + 0)].get(), knobs[(size_t) (a * 5 + 1)].get() });
-    auto row2 = side.removeFromTop (100);
+    auto row2 = side.removeFromTop (92 + spare / 4);
     layoutRow (row2, { knobs[(size_t) (a * 5 + 2)].get(), knobs[(size_t) (a * 5 + 3)].get() });
-    side.removeFromTop (8);
+    side.removeFromTop (2);
+    knobs[(size_t) (a * 5 + 4)]->setBounds (side.removeFromTop (26));
+    side.removeFromTop (6 + spare / 8);
+    healthTitle.setBounds (side.removeFromTop (16));
     for (auto& m : healths)
-        m.setBounds (side.removeFromTop (20));
-    side.removeFromTop (8);
-    knobs[(size_t) (a * 5 + 4)]->setBounds (side.removeFromTop (90).withSizeKeepingCentre (110, 90));
-    side.removeFromTop (8);
-    chord.setBounds (side.removeFromBottom (40));
+        m.setBounds (side.removeFromTop (18));
 }
 } // namespace tta

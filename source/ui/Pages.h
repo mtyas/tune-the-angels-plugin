@@ -116,7 +116,7 @@ private:
     juce::Label angelName, angelStatus;
     std::array<std::unique_ptr<Knob>, kAngels * 5> knobs;
     std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
-    juce::Label chord;
+    juce::Label chord, healthTitle;
     int shownAngel = -1;
 
     void createWeb();

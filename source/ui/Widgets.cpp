@@ -99,6 +99,14 @@ Knob::Knob (Ui& u, const juce::String& id, const juce::String& text, Style st, j
     if (auto* p = ui.param (id))
     {
         s.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
+        auto unit = p->getLabel();
+        if (id == pid::bendRange || id == pid::mpeBendRange || id == pid::transpose)
+            unit = "st";
+        if (unit.isNotEmpty())
+        {
+            s.textFromValueFunction = [p, unit] (double v) { return p->getText (p->convertTo0to1 ((float) v), 0) + (unit == "%" ? "" : " ") + (unit == "c" ? "ct" : unit); };
+            s.updateText();
+        }
         s.setTooltip (p->getName (64) + "  (double-click: default, right-click: MIDI learn)");
     }
 }
@@ -119,6 +127,8 @@ void Knob::resized()
         s.setBounds (r);
         return;
     }
+    if (style == Rotary) // keep the name and the value next to the dial, however tall the space is
+        r = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), 16 + juce::jmin (170, r.getWidth()) + 18));
     label.setBounds (r.removeFromTop (16));
     s.setBounds (r);
 }
