@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-25
 
 - **New interface**: calmer colours, the same layout at every window size (everything grows with the window), and pictures you can take hold of:
   - two maps for each angel's voice, showing where it is healthy;
