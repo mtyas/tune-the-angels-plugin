@@ -105,7 +105,7 @@ bool TuneTheAngelsEditor::keyPressed (const juce::KeyPress& k)
     const auto mods = k.getModifiers();
     if (mods.isCommandDown() && k.getKeyCode() == 'Z')
     {
-        mods.isShiftDown() ? proc.undo.redo() : proc.undo.undo();
+        mods.isShiftDown() ? proc.undo.redo() : proc.undoLastChange();
         return true;
     }
     if (mods.isCommandDown() && k.getKeyCode() == 'Y')
