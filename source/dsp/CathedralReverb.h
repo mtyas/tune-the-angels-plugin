@@ -33,6 +33,8 @@ public:
     /** In-place stereo processing. */
     void process (float* left, float* right, int n) noexcept;
 
+    /** Nothing goes in and the last echo has faded: process() leaves the (silent) signal alone. */
+    bool isAsleep() const noexcept { return quietSamples >= (int) (0.5 * sr); }
     int currentLevel() const noexcept { return appliedLevel.load(); }
 
 private:
@@ -48,6 +50,7 @@ private:
     Biquad hpL, hpR, lpL, lpR, shimmerBp;
     ModDelay shimL, shimR;
     double lfoPhaseL = 0, lfoPhaseR = 0;
+    int quietSamples = 0;
     juce::AudioBuffer<float> wet;
     tta::Smoothed dryG, wetG, sendG, fbG;
 };

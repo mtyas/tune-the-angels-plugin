@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <thread>
 
+#include "dsp/CathedralReverb.h"
 #include "PluginProcessor.h"
 
 static int failures = 0, checks = 0;
@@ -752,6 +753,69 @@ static void runTests (const juce::String& part)
             CHECK (q.getLyrics() == "Hal-le-lu-jah");
         });
 
+        std::printf ("reverb asleep\n");
+        {
+            // in silence the cathedral stops computing, and it wakes sounding exactly as it did
+            const auto ring = [] (int silentSeconds, bool& slept) {
+                tta::CathedralReverb r;
+                r.setTargets (0, 1.0f, 0.0f, 0.0f); // no shimmer: its slow movement never repeats
+                r.prepare (48000.0, 480);
+                std::vector<float> l (480), rr (480), out;
+                const auto run = [&] (int blocks, bool click) {
+                    for (int b = 0; b < blocks; ++b)
+                    {
+                        std::fill (l.begin(), l.end(), 0.0f);
+                        std::fill (rr.begin(), rr.end(), 0.0f);
+                        if (click && b == 0)
+                            l[7] = rr[7] = 0.5f;
+                        r.process (l.data(), rr.data(), 480);
+                        if (click)
+                            out.insert (out.end(), l.begin(), l.end());
+                    }
+                };
+                for (int i = 0; i < 30; ++i) // the convolution loads its space on a thread of its own
+                {
+                    run (1, false);
+                    juce::Thread::sleep (10);
+                }
+                run (100, true);
+                out.clear();
+                run (100 * silentSeconds, false);
+                slept = r.isAsleep();
+                run (100, true);
+                return out;
+            };
+            bool a1 = false, a2 = false;
+            const auto once = ring (2, a1), later = ring (5, a2);
+            CHECK (a1 && a2);
+            float loudest = 0, apart = 0;
+            for (size_t i = 0; i < once.size(); ++i)
+            {
+                loudest = std::max (loudest, std::abs (once[i]));
+                apart = std::max (apart, std::abs (once[i] - later[i]));
+            }
+            float tail = 0;
+            for (size_t i = 4800; i < 24000; ++i)
+                tail = std::max (tail, std::abs (later[i]));
+            CHECK (loudest > 0.1f);
+            CHECK (tail > 1.0e-4f);
+            CHECK (apart < 1.0e-4f);
+        }
+        std::printf ("typed values\n");
+        {
+            const auto typed = [&] (const char* id, const char* text) {
+                auto* prm = p.apvts.getParameter (id);
+                return prm->getText (prm->getValueForText (text), 32);
+            };
+            CHECK (typed ("a1_low", "F#2") == "F#2");
+            CHECK (typed ("a1_low", "bb3") == "A#3");
+            CHECK (typed ("a1_low", "60") == "C4");
+            CHECK (typed ("a1_pan", "L30") == "L30");
+            CHECK (typed ("a1_pan", "-30") == "L30");
+            CHECK (typed ("a1_pan", "r 100") == "R100");
+            CHECK (typed ("reverbLevel", "Gothic Cathedral") == "Gothic Cathedral");
+            CHECK (typed ("fineTune", "-0.02") == "0.0");
+        }
         std::printf ("undo\n");
         onMessageThread ([&] { p.undo.beginNewTransaction(); });
         setParam (p, "glide", 500.0f);
@@ -795,9 +859,16 @@ static void runTests (const juce::String& part)
             const auto snapDir = juce::SystemStats::getEnvironmentVariable ("TTA_SNAPSHOT_DIR", {});
             juce::TabbedComponent* tabs = nullptr;
             onMessageThread ([&] {
-                for (auto* c : ed->getChildren())
-                    if (auto* t = dynamic_cast<juce::TabbedComponent*> (c))
-                        tabs = t;
+                std::function<void (juce::Component&)> look = [&] (juce::Component& parent) {
+                    for (auto* c : parent.getChildren())
+                    {
+                        if (auto* t = dynamic_cast<juce::TabbedComponent*> (c))
+                            tabs = t;
+                        if (tabs == nullptr)
+                            look (*c);
+                    }
+                };
+                look (*ed);
             });
             CHECK (tabs != nullptr);
             for (int i = 0; tabs != nullptr && i < tabs->getNumTabs(); ++i)

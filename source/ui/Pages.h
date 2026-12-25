@@ -1,8 +1,8 @@
 // All editor pages and the header.
 #pragma once
 
+#include "Pictures.h"
 #include "TuningButton.h"
-#include "Widgets.h"
 
 namespace tta
 {
@@ -25,10 +25,12 @@ public:
     explicit PresetBrowser (Ui&);
     ~PresetBrowser() override;
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
     void resized() override;
     std::function<void()> onClose;
 
 private:
+    juce::Rectangle<int> panelArea() const;
     Ui& ui;
     juce::TextEditor search;
     juce::ComboBox category;
@@ -112,12 +114,14 @@ private:
     double webStarted = 0;
     juce::TextButton viewAll { "Whole choir" }, xray { "X-ray" }, hudBtn { "Overlay" }, mode3d { "3D" };
     juce::ComboBox quality;
-    // quick controls for the selected angel (like the web app's side panel)
-    juce::Label angelName, angelStatus;
-    std::array<std::unique_ptr<Knob>, kAngels * 5> knobs;
-    std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
-    juce::Label chord, healthTitle;
+    // the selected angel's voice, beside the stage
+    std::array<juce::TextButton, kAngels> names;
+    juce::Label angelStatus, chord;
+    VoicePad vowelPad, purityPad;
+    std::array<std::unique_ptr<Knob>, kAngels * 2> faders; // volume and pan
     int shownAngel = -1;
+    double lastSent = 0;
+    bool wasStill = false;
 
     void createWeb();
     void sendConfig();
@@ -140,7 +144,9 @@ public:
 private:
     Ui& ui;
     const int index;
-    Knob vowel, breath, purity, grace, vol, pan, detune, octave, female, child, low, high;
+    VoicePad vowelPad, purityPad;
+    Knob vowel, breath, purity, grace, vol, pan, detune, octave, female, child;
+    RangeStrip range;
     Choice chan;
     std::array<Meter, 4> healths { Meter ("Vowel"), Meter ("Breath"), Meter ("Purity"), Meter ("Grace") };
     TractView tract;
@@ -165,7 +171,8 @@ private:
     const int index;
     Toggle onBtn, mute, solo;
     juce::String status;
-    float level = 0, health = 0;
+    float level = 0;
+    juce::Rectangle<float> levelArea() const;
 };
 
 class AngelsPage : public Page
@@ -195,14 +202,15 @@ private:
     juce::TextEditor lyrics, speech;
     juce::ComboBox lang;
     juce::Label help, error;
-    Knob rate, window;
+    Knob rate;
     Choice advance;
     Toggle keyswitch;
     Knob ksBase;
-    juce::TextButton restart { "Restart" }, prevLine { "Prev line" }, nextLine { "Next line" }, prevSyl { "Prev syllable" }, repeat { "Repeat" };
+    std::array<juce::TextButton, 12> jumps; // what each keyswitch does, and a button for it
     juce::Rectangle<int> chipsArea;
     std::vector<std::pair<juce::Rectangle<int>, int>> chips;
-    int lastCursor = -2;
+    int lastCursor = -2, lastNext = -2, lastBase = -1, lastMode = -1;
+    bool lastSwitches = false;
     uint32_t lastGen = 0;
     bool pushing = false;
     void textEditorTextChanged (juce::TextEditor&) override { startTimer (450); }
@@ -228,14 +236,16 @@ private:
     Choice mpe, slide;
     Knob mpeBend, slideAmt;
     juce::Label mpeInfo;
-    static constexpr int mpeHeight = 200;
+    RangeStrip ranges;
+    juce::Rectangle<int> allocArea, harmonyArea, exprArea, tuneArea, mpeArea, engineArea, learnArea;
     Choice harmony, harmonyKey, harmonyScale;
     TuningButton tuning;
-    static constexpr int harmonyHeight = 146;
     juce::ListBox learnList;
     juce::TextButton clearAll { "Forget all" };
     std::vector<MidiLearn::Mapping> maps;
     juce::Label engineInfo;
+    int shownAlloc = -1;
+    juce::String shownTuning;
     int getNumRows() override { return (int) maps.size(); }
     void paintListBoxItem (int, juce::Graphics&, int, int, bool) override;
     void listBoxItemClicked (int, const juce::MouseEvent&) override;
@@ -250,10 +260,16 @@ public:
     void refresh() override;
 
 private:
-    Knob level, mix, shimmer, ensemble, warmth, silk, master, width, festive, backingVol;
+    Choice building;
+    ReverbPicture reverb;
+    StagePlan plan;
+    TonePicture tone;
+    OutputMeter meter;
+    Knob mix, shimmer, ensemble, warmth, silk, master, width, festive, backingVol;
     Toggle comp, limiter, bloom, growth, miracles, backing;
     Choice experience;
-    juce::Label stageName, funHelp;
+    juce::Label funHelp;
+    juce::Rectangle<int> cathArea, planArea, toneArea, gameArea, bookArea;
     juce::TextButton resetGrimoire { "Forget discoveries" };
     int lastFound = -1;
 };

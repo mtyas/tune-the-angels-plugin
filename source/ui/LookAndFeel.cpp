@@ -4,7 +4,7 @@ namespace tta
 {
 juce::Colour Colours::angel (int i)
 {
-    static const juce::Colour c[] = { juce::Colour (0xff63b3ed), juce::Colour (0xff68d391), juce::Colour (0xfff687b3), juce::Colour (0xfffbd38d) };
+    static const juce::Colour c[] = { juce::Colour (0xff86a8cb), juce::Colour (0xff8db497), juce::Colour (0xffc497ad), juce::Colour (0xffcda375) };
     return c[juce::jlimit (0, 3, i)];
 }
 
@@ -30,9 +30,9 @@ TtaLookAndFeel::TtaLookAndFeel()
     setColour (ComboBox::arrowColourId, Colours::gold);
     setColour (PopupMenu::backgroundColourId, Colours::panel);
     setColour (PopupMenu::textColourId, Colours::text);
-    setColour (PopupMenu::highlightedBackgroundColourId, Colours::gold.withAlpha (0.85f));
-    setColour (PopupMenu::highlightedTextColourId, Colours::bg);
-    setColour (PopupMenu::headerTextColourId, Colours::gold);
+    setColour (PopupMenu::highlightedBackgroundColourId, Colours::line.brighter (0.1f));
+    setColour (PopupMenu::highlightedTextColourId, Colours::text);
+    setColour (PopupMenu::headerTextColourId, Colours::textDim);
     setColour (TextEditor::backgroundColourId, Colours::panel);
     setColour (TextEditor::textColourId, Colours::text);
     setColour (TextEditor::highlightColourId, Colours::gold.withAlpha (0.35f));
@@ -49,12 +49,12 @@ TtaLookAndFeel::TtaLookAndFeel()
     setColour (AlertWindow::backgroundColourId, Colours::panel);
     setColour (AlertWindow::textColourId, Colours::text);
     setColour (AlertWindow::outlineColourId, Colours::gold);
-    setColour (MidiKeyboardComponent::keyDownOverlayColourId, Colours::gold.withAlpha (0.6f));
-    setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, Colours::gold.withAlpha (0.25f));
+    setColour (MidiKeyboardComponent::keyDownOverlayColourId, Colours::line.withAlpha (0.45f));
+    setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, Colours::line.withAlpha (0.2f));
     setColour (MidiKeyboardComponent::shadowColourId, Colours::bg.withAlpha (0.5f));
     setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colours::line);
-    setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffe9ecf7));
-    setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff141b33));
+    setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffd5d9e0));
+    setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff0b0e14));
     setColour (MidiKeyboardComponent::textLabelColourId, Colours::bg);
 }
 
@@ -81,9 +81,9 @@ void TtaLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, i
     g.strokePath (val, PathStrokeType (thick, PathStrokeType::curved, PathStrokeType::rounded));
 
     const float inner = r - thick * 2.2f;
-    g.setGradientFill (ColourGradient (Colours::panelHi.brighter (0.25f), c.x, c.y - inner, Colours::panel, c.x, c.y + inner, false));
+    g.setGradientFill (ColourGradient (Colours::panelHi.brighter (s.isMouseOverOrDragging (true) ? 0.28f : 0.14f), c.x, c.y - inner, Colours::panelHi.darker (0.25f), c.x, c.y + inner, false));
     g.fillEllipse (c.x - inner, c.y - inner, inner * 2, inner * 2);
-    g.setColour (accent);
+    g.setColour (Colours::text);
     const Point<float> tip (c.x + std::sin (angle) * inner * 0.82f, c.y - std::cos (angle) * inner * 0.82f);
     g.drawLine ({ c.x + std::sin (angle) * inner * 0.3f, c.y - std::cos (angle) * inner * 0.3f, tip.x, tip.y }, 2.2f);
 }
@@ -100,10 +100,8 @@ void TtaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, i
         g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.5f);
         g.setColour (accent);
         g.fillRoundedRectangle ((float) x, cy - 2.5f, pos - x, 5.0f, 2.5f);
-        g.setColour (Colours::text);
-        g.fillEllipse (pos - 7.0f, cy - 7.0f, 14.0f, 14.0f);
-        g.setColour (accent);
-        g.drawEllipse (pos - 7.0f, cy - 7.0f, 14.0f, 14.0f, 2.0f);
+        g.setColour (s.isMouseOverOrDragging (true) ? Colours::text : Colours::text.darker (0.15f));
+        g.fillEllipse (pos - 6.0f, cy - 6.0f, 12.0f, 12.0f);
         return;
     }
     if (style == Slider::LinearVertical)
@@ -123,17 +121,23 @@ void TtaLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, i
 void TtaLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& base, bool over, bool down)
 {
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    auto c = b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : base;
-    if (down)
-        c = c.darker (0.2f);
-    else if (over)
-        c = c.brighter (0.12f);
-    if (! b.isEnabled())
-        c = c.withMultipliedAlpha (0.4f);
-    g.setColour (c);
-    g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (b.getToggleState() ? c.brighter (0.3f) : Colours::line);
-    g.drawRoundedRectangle (r, 6.0f, 1.0f);
+    const bool on = b.getToggleState();
+    const auto accent = b.findColour (juce::TextButton::buttonOnColourId);
+    auto c = on ? Colours::panel.interpolatedWith (accent, 0.26f) : base;
+    c = down ? c.darker (0.2f) : (over ? c.brighter (0.12f) : c);
+    const float alpha = b.isEnabled() ? 1.0f : 0.4f;
+    g.setColour (c.withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (r, 5.0f);
+    g.setColour ((on ? accent.withAlpha (0.7f) : Colours::line).withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+}
+
+void TtaLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
+{
+    const bool on = b.getToggleState();
+    g.setFont (getTextButtonFont (b, b.getHeight()));
+    g.setColour ((on ? b.findColour (juce::TextButton::buttonOnColourId).brighter (0.25f) : b.findColour (juce::TextButton::textColourOffId)).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
+    g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 1), juce::Justification::centred, 1, 0.85f);
 }
 
 void TtaLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool over, bool)
@@ -159,7 +163,7 @@ void TtaLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, i
     Rectangle<float> r (0, 0, (float) w, (float) h);
     g.setColour (box.findColour (ComboBox::backgroundColourId));
     g.fillRoundedRectangle (r.reduced (0.5f), 6.0f);
-    g.setColour (box.hasKeyboardFocus (true) ? Colours::gold : Colours::line);
+    g.setColour (box.isMouseOver (true) ? Colours::line.brighter (0.3f) : Colours::line);
     g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
     Path arrow;
     const float ax = w - 16.0f, ay = h * 0.5f;
@@ -217,11 +221,9 @@ juce::Label* TtaLookAndFeel::createSliderTextBox (juce::Slider& s)
 void drawSection (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title)
 {
     g.setColour (Colours::panel);
-    g.fillRoundedRectangle (area.toFloat(), 10.0f);
-    g.setColour (Colours::line);
-    g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 10.0f, 1.0f);
-    g.setColour (Colours::gold);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    g.drawText (title.toUpperCase(), area.reduced (12, 6).removeFromTop (18), juce::Justification::centredLeft);
+    g.fillRoundedRectangle (area.toFloat(), 8.0f);
+    g.setColour (Colours::text);
+    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.drawText (title, area.reduced (12, 7).removeFromTop (18), juce::Justification::centredLeft);
 }
 } // namespace tta

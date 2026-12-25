@@ -34,6 +34,9 @@ struct StageSnapshot
         float health = 1;   // vocal health 0..1
         int hint = 0, vowelLabel = 3;
         float healths[4] {}; // vowel, breath, purity, grace
+        float vowel = 0.5f;  // the vowel sung now, with the finger's slide
+        // what the player's hands do to this angel: bend and slide -1..1, wheel and pressure 0..1
+        float bend = 0, slide = 0, wheel = 0, pressure = 0;
         TtaTelemetry tele {};
     };
     std::array<Angel, kAngels> angels {};
@@ -41,6 +44,7 @@ struct StageSnapshot
     uint32_t celebrations = 0; // increments on each miracle
     int celebrationHarmony = -1, celebrationRoot = 0;
     int cursor = -1, lyricsCount = 0, speechLines = 0;
+    int next = -1; // the syllable chosen for the next note, if the player jumped
     uint32_t lyricsGeneration = 0;
     int mode = 1, reverbLevel = 0, alloc = 0;
     bool fun = false, backingActive = false;
@@ -169,6 +173,7 @@ private:
         bool detached = false;
         float frozenExpr = 1;
         float slide = 0, slideSmoothed = 0; // CC74, -1..1 around the centre
+        float wheel = 0, pressure = 0;      // as last sent to the core, for the display
         Biquad hp, body, deHarsh, lp;
         Smoothed gain;
         std::vector<float> buf;

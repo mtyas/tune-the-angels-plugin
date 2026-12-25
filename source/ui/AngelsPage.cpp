@@ -22,6 +22,8 @@ namespace
 
 AngelCard::AngelCard (Ui& u, int i)
     : ui (u), index (i),
+      vowelPad (u, VoicePad::vowel(), VoicePad::breath()),
+      purityPad (u, VoicePad::purity(), VoicePad::grace()),
       vowel (u, P (i, pid::vowel), "Vowel", Knob::Rotary, Colours::angel (i)),
       breath (u, P (i, pid::breath), "Breath", Knob::Rotary, Colours::angel (i)),
       purity (u, P (i, pid::purity), "Purity", Knob::Rotary, Colours::angel (i)),
@@ -32,13 +34,14 @@ AngelCard::AngelCard (Ui& u, int i)
       octave (u, P (i, pid::octave), "Octave"),
       female (u, P (i, pid::female), "Femininity"),
       child (u, P (i, pid::child), "Youth"),
-      low (u, P (i, pid::low), "Range low"),
-      high (u, P (i, pid::high), "Range high"),
+      range (u, i),
       chan (u, P (i, pid::chan), "MIDI channel")
 {
     for (juce::Component* c : std::initializer_list<juce::Component*> { &vowel, &breath, &purity, &grace, &vol, &pan, &detune,
-                                                                         &octave, &female, &child, &low, &high, &chan, &tract, &menu })
+                                                                         &octave, &female, &child, &range, &chan, &tract, &menu, &vowelPad, &purityPad })
         addAndMakeVisible (c);
+    vowelPad.setAngel (i);
+    purityPad.setAngel (i);
     for (auto& m : healths)
         addAndMakeVisible (m);
     vowel.setTooltip ("Oo - Oh - Ah - Eh - Ee. Too far either side pinches into a nasal whine or a grimace.");
@@ -48,8 +51,6 @@ AngelCard::AngelCard (Ui& u, int i)
     female.setTooltip ("Body: from a deep male tract to a female one. Changing it rebuilds the voice (no click, ~0.1 s).");
     child.setTooltip ("Body: adds a child's smaller tract.");
     octave.setTooltip ("Sings this many octaves above or below the key played.");
-    low.setTooltip ("Lowest key this angel takes (Tessitura and Key split modes, and range folding).");
-    high.setTooltip ("Highest key this angel takes.");
     chan.setTooltip ("The MIDI channel this angel listens to in MIDI channel mode.");
     menu.setTooltip ("Factory, broken or scrambled tuning; copy this tuning to the whole choir.");
     menu.onClick = [this] {
@@ -98,66 +99,61 @@ void AngelCard::setTune (float v, float b, float p, float g)
 
 void AngelCard::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
     const auto c = Colours::angel (index);
-    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.22f), r.getX(), r.getY(), c.withAlpha (0.0f), r.getX(), r.getY() + 90, false));
-    g.fillRoundedRectangle (r.withHeight (90), 12.0f);
     const auto& info = angelInfos()[(size_t) index];
     g.setColour (c);
-    g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
-    g.drawText (info.name, 16, 8, getWidth() / 2, 32, juce::Justification::centredLeft);
+    const auto nameFont = juce::FontOptions (22.0f, juce::Font::bold);
+    g.setFont (nameFont);
+    const int w = juce::GlyphArrangement::getStringWidthInt (nameFont, info.name);
+    g.drawText (info.name, 4, 0, w + 8, 34, juce::Justification::centredLeft);
     g.setColour (Colours::textDim);
     g.setFont (juce::FontOptions (15.0f));
-    g.drawText (juce::String (info.role) + "  -  " + status, 16, 40, getWidth() - 200, 20, juce::Justification::centredLeft);
+    g.drawText (juce::String (info.role) + "   " + status, w + 20, 2, getWidth() - w - 160, 34, juce::Justification::centredLeft);
 
-    drawSection (g, voiceArea, "Voice tuning");
-    drawSection (g, healthArea, "Vocal health");
+    drawSection (g, voiceArea, "Voice");
+    drawSection (g, healthArea, "Vocal tract and health");
     drawSection (g, bodyArea, "Body");
     drawSection (g, mixArea, "Mix");
-    drawSection (g, rangeArea, "Range & MIDI");
+    drawSection (g, rangeArea, "Keys and MIDI channel");
 }
 
 void AngelCard::resized()
 {
     auto r = getLocalBounds();
-    auto head = r.removeFromTop (66);
-    menu.setBounds (head.removeFromRight (130).reduced (8, 16));
-    r.removeFromTop (4);
-
+    menu.setBounds (r.removeFromTop (34).removeFromRight (120).reduced (0, 3));
+    r.removeFromTop (6);
     const int gap = 10;
-    auto top = r.removeFromTop (juce::jmax (220, (r.getHeight() - gap) * 58 / 100));
-    r.removeFromTop (gap);
-    voiceArea = top.removeFromLeft (top.getWidth() * 56 / 100);
-    top.removeFromLeft (gap);
-    healthArea = top;
-
-    const int w3 = (r.getWidth() - 2 * gap) / 3;
-    bodyArea = r.removeFromLeft (w3);
+    rangeArea = r.removeFromBottom (90);
+    r.removeFromBottom (gap);
+    auto low = r.removeFromBottom (juce::jlimit (128, 156, r.getHeight() / 3));
+    r.removeFromBottom (gap);
+    voiceArea = r.removeFromLeft (r.getWidth() * 66 / 100);
     r.removeFromLeft (gap);
-    mixArea = r.removeFromLeft (w3);
-    r.removeFromLeft (gap);
-    rangeArea = r;
+    healthArea = r;
+    bodyArea = low.removeFromLeft ((low.getWidth() - gap) / 2);
+    low.removeFromLeft (gap);
+    mixArea = low;
 
-    const auto inner = [] (juce::Rectangle<int> a) { return a.withTrimmedTop (26).reduced (10, 8); };
-    layoutRow (inner (voiceArea), { &vowel, &breath, &purity, &grace }, 10);
+    const auto inner = [] (juce::Rectangle<int> a) { return a.withTrimmedTop (28).reduced (12, 0).withTrimmedBottom (8); };
+    auto voice = inner (voiceArea);
+    auto knobs = voice.removeFromBottom (juce::jlimit (88, 122, voice.getHeight() / 3));
+    voice.removeFromBottom (6);
+    layoutRow (voice, { &vowelPad, &purityPad }, 14);
+    layoutRow (knobs, { &vowel, &breath, &purity, &grace }, 10);
 
     auto h = inner (healthArea);
+    auto bars = h.removeFromBottom (4 * 22);
     for (auto& m : healths)
-    {
-        m.setBounds (h.removeFromTop (20));
-        h.removeFromTop (6);
-    }
-    h.removeFromTop (4);
+        m.setBounds (bars.removeFromTop (22));
+    h.removeFromBottom (6);
     tract.setBounds (h);
 
     layoutRow (inner (bodyArea), { &female, &child, &octave }, 8);
     layoutRow (inner (mixArea), { &vol, &pan, &detune }, 8);
     auto rg = inner (rangeArea);
-    const int cw = juce::jmin (150, rg.getWidth() / 3);
-    auto cbox = rg.removeFromRight (cw);
-    chan.setBounds (cbox.withSizeKeepingCentre (cw, 52));
-    rg.removeFromRight (8);
-    layoutRow (rg, { &low, &high }, 8);
+    chan.setBounds (rg.removeFromRight (110).withSizeKeepingCentre (110, 46));
+    rg.removeFromRight (14);
+    range.setBounds (rg);
 }
 
 void AngelCard::refresh()
@@ -170,12 +166,16 @@ void AngelCard::refresh()
     }
     if (isShowing())
         tract.set (an.tele, Colours::angel (index));
+    vowelPad.refresh();
+    purityPad.refresh();
+    range.refresh();
+    vowel.setLive (an.voiced && an.slide != 0.0f ? an.vowel : -1.0f);
     const auto s = (an.voiced ? juce::MidiMessage::getMidiNoteName (juce::jlimit (0, 127, (int) std::lround (an.pitch)), true, true, 4) + "  " : juce::String())
-                   + vowelText (an.vowelLabel) + "  " + hintText (an.hint);
+                   + vowelText (an.vowelLabel) + ", " + hintText (an.hint).toLowerCase();
     if (s != status)
     {
         status = s;
-        repaint (0, 0, getWidth(), 66);
+        repaint (0, 0, getWidth(), 36);
     }
 }
 
@@ -196,50 +196,49 @@ AngelTab::AngelTab (Ui& u, int i)
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
+juce::Rectangle<float> AngelTab::levelArea() const { return { 14.0f, (float) getHeight() - 16.0f, (float) getWidth() - 28.0f, 4.0f }; }
+
 void AngelTab::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (0.5f);
     const auto c = Colours::angel (index);
     const bool sel = ui.selected == index;
     g.setColour (sel ? Colours::panelHi : Colours::panel);
-    g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (sel ? c : Colours::line);
-    g.drawRoundedRectangle (r, 10.0f, sel ? 2.0f : 1.0f);
+    g.fillRoundedRectangle (r, 8.0f);
     if (sel)
     {
         g.setColour (c);
-        g.fillRoundedRectangle (r.withWidth (5.0f).reduced (0, 10), 2.5f);
+        g.fillRoundedRectangle (r.withWidth (4.0f).reduced (0, 10), 2.0f);
     }
-    // glow dot: brighter while singing
-    const float glow = juce::jlimit (0.0f, 1.0f, level * 6.0f);
-    const auto dot = juce::Rectangle<float> (16, 16, 18, 18);
-    g.setColour (c.withAlpha (0.25f + 0.75f * glow));
+    // a light that glows while singing
+    const float glow = juce::jlimit (0.0f, 1.0f, level * 8.0f);
+    const int top = juce::jmax (8, (getHeight() - 96) / 3);
+    const auto dot = juce::Rectangle<float> (14.0f, (float) top + 5.0f, 14.0f, 14.0f);
+    g.setColour (c.withAlpha (0.2f + 0.8f * glow));
     g.fillEllipse (dot);
     g.setColour (c);
-    g.drawEllipse (dot, 1.5f);
+    g.drawEllipse (dot, 1.2f);
 
     const auto& info = angelInfos()[(size_t) index];
     g.setColour (sel ? c : Colours::text);
-    g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
-    g.drawText (info.name, 44, 10, getWidth() - 54, 24, juce::Justification::centredLeft);
+    g.setFont (juce::FontOptions (17.0f, juce::Font::bold));
+    g.drawText (info.name, 38, top, getWidth() - 48, 24, juce::Justification::centredLeft);
     g.setColour (Colours::textDim);
     g.setFont (juce::FontOptions (13.0f));
-    g.drawText (juce::String (info.role) + "  " + status, 44, 32, getWidth() - 54, 18, juce::Justification::centredLeft);
+    g.drawText (juce::String (info.role) + (status.isEmpty() ? juce::String() : "   " + status), 38, top + 22, getWidth() - 48, 18, juce::Justification::centredLeft);
 
-    // health bar along the bottom
-    auto bar = juce::Rectangle<float> (16.0f, (float) getHeight() - 12.0f, (float) getWidth() - 32.0f, 4.0f);
-    g.setColour (Colours::line);
+    auto bar = levelArea();
+    g.setColour (Colours::well);
     g.fillRoundedRectangle (bar, 2.0f);
-    g.setColour (health > 0.75f ? Colours::good : (health > 0.5f ? Colours::warn : Colours::bad));
-    g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, health)), 2.0f);
+    g.setColour (c);
+    g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, std::sqrt (level * 4.0f))), 2.0f);
 }
 
 void AngelTab::resized()
 {
-    auto r = getLocalBounds().reduced (12, 0);
-    r.removeFromTop (56);
-    r = r.removeFromTop (26).withTrimmedLeft (32);
-    layoutRow (r, { &onBtn, &mute, &solo }, 6);
+    auto r = getLocalBounds().reduced (12, 0).withTrimmedLeft (26);
+    r.removeFromTop (juce::jmax (8, (getHeight() - 96) / 3) + 46);
+    layoutRow (r.removeFromTop (26), { &onBtn, &mute, &solo }, 6);
 }
 
 void AngelTab::mouseDown (const juce::MouseEvent&)
@@ -252,11 +251,10 @@ void AngelTab::refresh()
 {
     const auto& an = ui.snap.angels[(size_t) index];
     const auto s = an.voiced ? juce::MidiMessage::getMidiNoteName (juce::jlimit (0, 127, (int) std::lround (an.pitch)), true, true, 4) : juce::String();
-    if (s != status || std::abs (an.level - level) > 0.005f || std::abs (an.health - health) > 0.01f)
+    if (s != status || std::abs (an.level - level) > 0.004f)
     {
         status = s;
         level = an.level;
-        health = an.health;
         repaint();
     }
 }
@@ -290,9 +288,9 @@ void AngelsPage::show (int a)
 void AngelsPage::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    auto list = r.removeFromLeft (juce::jlimit (200, 260, r.getWidth() / 5));
+    auto list = r.removeFromLeft (juce::jlimit (190, 230, r.getWidth() / 6));
     r.removeFromLeft (10);
-    const int th = juce::jmin (110, (list.getHeight() - 3 * 8) / kAngels);
+    const int th = (list.getHeight() - 3 * 8) / kAngels;
     for (auto& t : tabs)
     {
         t->setBounds (list.removeFromTop (th));

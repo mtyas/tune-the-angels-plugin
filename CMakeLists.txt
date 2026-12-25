@@ -114,6 +114,7 @@ set(TTA_SOURCES
     source/state/PresetManager.cpp
     source/ui/LookAndFeel.cpp
     source/ui/Widgets.cpp
+    source/ui/Pictures.cpp
     source/ui/HeaderBar.cpp
     source/ui/StagePage.cpp
     source/ui/AngelsPage.cpp

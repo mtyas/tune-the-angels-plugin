@@ -160,6 +160,7 @@ void CathedralReverb::reset()
         b->reset();
     shimL.reset();
     shimR.reset();
+    quietSamples = 0;
 }
 
 void CathedralReverb::setTargets (int newLevel, float mix, float shimmer, float bloomIn) noexcept
@@ -169,6 +170,7 @@ void CathedralReverb::setTargets (int newLevel, float mix, float shimmer, float 
     {
         level = newLevel;
         requestedLevel = newLevel;
+        quietSamples = 0; // stay awake while the convolution fades over to the new space
         if (loader != nullptr)
             loader->poke();
     }
@@ -197,6 +199,21 @@ void CathedralReverb::process (float* L, float* R, int n) noexcept
     const double incR = 2.0 * juce::MathConstants<double>::pi * 0.39 / sr;
     const double baseL = 0.023 * sr, baseR = 0.037 * sr, depthL = 0.004 * sr, depthR = 0.005 * sr;
 
+    const auto peak = [n] (const float* x) {
+        const auto r = juce::FloatVectorOperations::findMinAndMax (x, n);
+        return std::max (-r.getStart(), r.getEnd());
+    };
+    constexpr float silence = 1.0e-6f; // -120 dB
+    const bool quietIn = std::max (peak (L), peak (R)) < silence;
+    if (quietIn && isAsleep() && appliedLevel.load() == level)
+    {
+        lfoPhaseL = std::fmod (lfoPhaseL + incL * n, 2.0 * juce::MathConstants<double>::pi);
+        lfoPhaseR = std::fmod (lfoPhaseR + incR * n, 2.0 * juce::MathConstants<double>::pi);
+        for (auto* s : { &dryG, &wetG, &sendG, &fbG })
+            s->reset (s->target);
+        return;
+    }
+
     for (int i = 0; i < n; ++i)
     {
         const float send = sendG.next(), fb = fbG.next();
@@ -218,6 +235,12 @@ void CathedralReverb::process (float* L, float* R, int n) noexcept
     float* chans[] = { wl, wr };
     juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
     conv.process (juce::dsp::ProcessContextReplacing<float> (block));
+
+    // a new space must also have been heard by the convolution before the tail counts as faded
+    if (quietIn && appliedLevel.load() == level && std::max (peak (wl), peak (wr)) < silence)
+        quietSamples = std::min (quietSamples + n, (int) sr);
+    else
+        quietSamples = 0;
 
     for (int i = 0; i < n; ++i)
     {

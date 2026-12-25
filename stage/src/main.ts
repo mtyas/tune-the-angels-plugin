@@ -236,9 +236,11 @@ if (juce) {
 let last = performance.now();
 const start = last;
 function frame(now: number): void {
+  requestAnimationFrame(frame);
+  // while every angel sleeps only the candles and the snow move: 30 pictures a second are plenty
+  if (awake.every((a) => !a) && now - last < 30) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!document.hidden) stage.render(dt, (now - start) / 1000, states, teles, devs);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

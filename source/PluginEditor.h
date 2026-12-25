@@ -17,7 +17,9 @@ private:
     TuneTheAngelsProcessor& proc;
     tta::TtaLookAndFeel lnf;
     tta::Ui ui;
-    juce::TooltipWindow tooltips { this, 600 };
+    // everything is laid out at one comfortable size here, and the whole of it grows with the window
+    juce::Component content;
+    juce::TooltipWindow tooltips { &content, 600 };
 
     tta::HeaderBar header;
     tta::ModeBar modeBar;

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **New interface**: calmer colours, the same layout at every window size (everything grows with the window), and pictures you can take hold of:
+  - two maps for each angel's voice, showing where it is healthy;
+  - every angel's range on a piano, with the note it sings;
+  - the choir seen from above, for pan and volume;
+  - the cathedral's echo over time, and the master tone curve;
+  - output and compressor meters.
+- Knobs: Shift for fine steps, click a value to type it, and a dot that shows how far your playing moves them. Controls without effect are drawn faintly.
+- **Fixed:** typing a note name, a pan position or a cathedral's name set the wrong value. Values no longer read "-0".
+- **Lighter at rest**: the cathedral stops computing once its last echo has faded, and the 3D stage draws less often while the choir sleeps.
 - **Four more languages**: church Latin, Italian, German and Spanish. Words you don't hyphenate are split into syllables for you.
 - **Words in time with the song**: write `[9]` before a line and the choir sings it from bar 9, wherever you start playback. Works for spoken lines too.
 - **Auto harmony**: play a melody with one finger and the other angels add octaves, thirds, sixths, organum, close harmony or a four-part hymn, in the key and scale you choose.
