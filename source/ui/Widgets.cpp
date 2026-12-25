@@ -4,68 +4,68 @@ namespace tta
 {
 // ====================================================================== right-click menu
 
-void ParamMenu::show (juce::Component& target, Ui& ui, const juce::String& paramId)
+namespace
 {
-    auto* prm = ui.param (paramId);
-    if (prm == nullptr)
-        return;
-    auto& learn = ui.proc.midiLearn;
-    const auto mapped = learn.describe (paramId);
-    const bool learningThis = learn.learningParam() == paramId;
-
-    juce::PopupMenu m;
-    m.addSectionHeader (prm->getName (64));
-    m.addItem (1, learningThis ? "Cancel MIDI learn" : "MIDI learn (move a controller)");
-    if (mapped.isNotEmpty())
-        m.addItem (2, "Forget " + mapped);
-    m.addSeparator();
-    m.addItem (3, "Reset to default (" + prm->getText (prm->getDefaultValue(), 32) + ")");
-    m.addItem (4, "Type a value...");
-
-    juce::Component::SafePointer<juce::Component> safe (&target);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [&ui, paramId, safe, learningThis] (int r) {
-        auto* p = ui.param (paramId);
-        if (p == nullptr)
+    void addEntries (juce::PopupMenu& m, Ui& ui, const juce::String& paramId, juce::Component::SafePointer<juce::Component> safe)
+    {
+        auto* prm = ui.param (paramId);
+        if (prm == nullptr)
             return;
-        switch (r)
-        {
-            case 1:
-                if (learningThis)
-                    ui.proc.midiLearn.cancelLearning();
-                else
-                    ui.proc.midiLearn.startLearning (paramId);
-                break;
-            case 2: ui.proc.midiLearn.clear (paramId); break;
-            case 3:
-                ui.proc.undo.beginNewTransaction ("Reset " + p->getName (32));
-                p->beginChangeGesture();
-                p->setValueNotifyingHost (p->getDefaultValue());
-                p->endChangeGesture();
-                break;
-            case 4:
+        const auto done = [safe] {
+            if (safe != nullptr)
+                safe->repaint();
+        };
+        const bool learningThis = ui.proc.midiLearn.learningParam() == paramId;
+        const auto mapped = ui.proc.midiLearn.describe (paramId);
+        m.addItem (learningThis ? "Cancel MIDI learn" : "MIDI learn (move a controller)", [&ui, paramId, learningThis, safe, done] {
+            if (safe == nullptr)
+                return;
+            if (learningThis)
+                ui.proc.midiLearn.cancelLearning();
+            else
+                ui.proc.midiLearn.startLearning (paramId);
+            done();
+        });
+        if (mapped.isNotEmpty())
+            m.addItem ("Forget " + mapped, [&ui, paramId, safe] {
+                if (safe != nullptr)
+                    ui.proc.midiLearn.clear (paramId);
+            });
+        m.addItem ("Reset to default (" + prm->getText (prm->getDefaultValue(), 32) + ")", [&ui, paramId, safe] {
+            if (safe == nullptr)
+                return;
+            auto* p = ui.param (paramId);
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->getDefaultValue());
+            p->endChangeGesture();
+        });
+    }
+} // namespace
+
+void ParamMenu::show (juce::Component& target, Ui& ui, const juce::StringArray& ids, std::function<void()> typeIn)
+{
+    juce::PopupMenu m;
+    juce::Component::SafePointer<juce::Component> safe (&target);
+    if (ids.size() == 1)
+    {
+        if (auto* p = ui.param (ids[0]))
+            m.addSectionHeader (p->getName (64));
+        addEntries (m, ui, ids[0], safe);
+        if (typeIn)
+            m.addItem ("Type a value...", [safe, typeIn] {
+                if (safe != nullptr)
+                    typeIn();
+            });
+    }
+    else
+        for (auto& id : ids)
+            if (auto* p = ui.param (id))
             {
-                auto* w = new juce::AlertWindow (p->getName (64), "Enter a value", juce::MessageBoxIconType::NoIcon);
-                w->addTextEditor ("v", p->getCurrentValueAsText());
-                w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
-                w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-                w->enterModalState (true, juce::ModalCallbackFunction::create ([w, &ui, paramId] (int res) {
-                    if (res == 1)
-                        if (auto* q = ui.param (paramId))
-                        {
-                            ui.proc.undo.beginNewTransaction();
-                            q->beginChangeGesture();
-                            q->setValueNotifyingHost (q->getValueForText (w->getTextEditorContents ("v")));
-                            q->endChangeGesture();
-                        }
-                }),
-                                    true);
-                break;
+                juce::PopupMenu sub;
+                addEntries (sub, ui, id, safe);
+                m.addSubMenu (p->getName (64), sub);
             }
-            default: break;
-        }
-        if (safe != nullptr)
-            safe->repaint();
-    });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target).withMousePosition());
 }
 
 static void drawLearnState (juce::Graphics& g, juce::Component& c, Ui& ui, const juce::String& id)
@@ -99,7 +99,15 @@ Knob::Knob (Ui& u, const juce::String& id, const juce::String& text, Style st, j
     if (auto* p = ui.param (id))
     {
         s.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
-        s.setTooltip (p->getName (64) + "  (double-click: default, right-click: MIDI learn)");
+        auto unit = p->getLabel();
+        if (id == pid::bendRange || id == pid::mpeBendRange || id == pid::transpose)
+            unit = "st";
+        if (unit.isNotEmpty())
+        {
+            s.textFromValueFunction = [p, unit] (double v) { return p->getText (p->convertTo0to1 ((float) v), 0) + (unit == "%" ? "" : " ") + (unit == "c" ? "ct" : unit); };
+            s.updateText();
+        }
+        s.setTooltip (p->getName (64) + ". Shift: fine, double-click: default, click the value to type one, right-click: MIDI learn.");
     }
 }
 
@@ -119,20 +127,75 @@ void Knob::resized()
         s.setBounds (r);
         return;
     }
+    if (style == Rotary) // keep the name and the value next to the dial, however tall the space is
+        r = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (r.getHeight(), 16 + juce::jmin (largest, r.getWidth()) + 18));
     label.setBounds (r.removeFromTop (16));
     s.setBounds (r);
 }
 
-void Knob::paintOverChildren (juce::Graphics& g) { drawLearnState (g, *this, ui, paramId); }
+void Knob::setInUse (bool b) { setAlpha (b ? 1.0f : 0.45f); }
+
+void Knob::setLive (float v)
+{
+    if (std::abs (v - live) > 0.004f)
+    {
+        live = v;
+        repaint();
+    }
+}
+
+void Knob::paintOverChildren (juce::Graphics& g)
+{
+    drawLearnState (g, *this, ui, paramId);
+    if (live < 0.0f || style != Rotary)
+        return;
+    const auto dial = (s.getLookAndFeel().getSliderLayout (s).sliderBounds + s.getPosition()).toFloat().reduced (4.0f);
+    const float r = juce::jmin (dial.getWidth(), dial.getHeight()) * 0.5f, thick = juce::jmax (2.5f, r * 0.14f);
+    const auto at = dial.getCentre().getPointOnCircumference (r - thick, juce::MathConstants<float>::pi * (1.25f + 1.5f * juce::jlimit (0.0f, 1.0f, live)));
+    g.setColour (Colours::text);
+    g.fillEllipse (juce::Rectangle<float> (thick + 4.0f, thick + 4.0f).withCentre (at));
+}
 
 void Knob::LearnSlider::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
     {
-        ParamMenu::show (owner, owner.ui, owner.paramId);
+        ParamMenu::show (owner, owner.ui, { owner.paramId }, [this] { showTextBox(); });
         return;
     }
-    juce::Slider::mouseDown (e);
+    if (! isEnabled())
+        return;
+    gesture = std::make_unique<ScopedDragNotification> (*this);
+    last = e.position;
+    position = valueToProportionOfLength (getValue());
+    repaint();
+}
+
+void Knob::LearnSlider::mouseDrag (const juce::MouseEvent& e)
+{
+    if (gesture == nullptr)
+        return;
+    const auto d = e.position - last;
+    last = e.position;
+    const double length = owner.style == Horizontal ? juce::jmax (60, getLookAndFeel().getSliderLayout (*this).sliderBounds.getWidth()) : 200.0;
+    const double step = (owner.style == Horizontal ? d.x : (owner.style == Vertical ? -d.y : d.x - d.y)) / length;
+    position = juce::jlimit (0.0, 1.0, position + step * (e.mods.isShiftDown() ? 0.1 : 1.0));
+    setValue (proportionOfLengthToValue (position), juce::sendNotificationSync);
+}
+
+void Knob::LearnSlider::mouseUp (const juce::MouseEvent&)
+{
+    gesture.reset();
+    repaint();
+}
+
+void Knob::LearnSlider::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || ! isEnabled())
+        return;
+    const ScopedDragNotification drag (*this);
+    setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
+    position = valueToProportionOfLength (getValue());
 }
 
 // ====================================================================== Toggle
@@ -161,7 +224,7 @@ void Toggle::paintOverChildren (juce::Graphics& g) { drawLearnState (g, *this, u
 void Toggle::LearnText::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
-        ParamMenu::show (owner, owner.ui, owner.paramId);
+        ParamMenu::show (owner, owner.ui, { owner.paramId });
     else
         juce::TextButton::mouseDown (e);
 }
@@ -169,7 +232,7 @@ void Toggle::LearnText::mouseDown (const juce::MouseEvent& e)
 void Toggle::LearnSwitch::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
-        ParamMenu::show (owner, owner.ui, owner.paramId);
+        ParamMenu::show (owner, owner.ui, { owner.paramId });
     else
         juce::ToggleButton::mouseDown (e);
 }
@@ -204,7 +267,7 @@ void Choice::paintOverChildren (juce::Graphics& g) { drawLearnState (g, *this, u
 void Choice::LearnCombo::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
-        ParamMenu::show (owner, owner.ui, owner.paramId);
+        ParamMenu::show (owner, owner.ui, { owner.paramId });
     else
         juce::ComboBox::mouseDown (e);
 }
@@ -345,7 +408,7 @@ void ChoirKeyboard::drawWhiteNote (int note, juce::Graphics& g, juce::Rectangle<
     if (const auto c = tint (note); ! c.isTransparent())
     {
         g.setColour (c.withAlpha (0.85f));
-        g.fillRect (area.reduced (1.0f, 0.0f).withTrimmedTop (area.getHeight() * 0.35f));
+        g.fillRect (area.reduced (1.0f, 0.0f));
     }
     if (ksBase >= 0 && note >= ksBase && note < ksBase + 12)
     {
@@ -360,7 +423,7 @@ void ChoirKeyboard::drawBlackNote (int note, juce::Graphics& g, juce::Rectangle<
     if (const auto c = tint (note); ! c.isTransparent())
     {
         g.setColour (c);
-        g.fillRect (area.reduced (2.0f).withTrimmedTop (area.getHeight() * 0.3f));
+        g.fillRect (area.reduced (2.0f));
     }
     if (ksBase >= 0 && note >= ksBase && note < ksBase + 12)
     {

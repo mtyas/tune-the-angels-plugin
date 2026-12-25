@@ -20,7 +20,8 @@ struct Ui
 
 namespace ParamMenu
 {
-    void show (juce::Component& target, Ui&, const juce::String& paramId);
+    /** MIDI learn, forget and reset for one or more parameters. `typeIn`, if given, opens the type-in box. */
+    void show (juce::Component& target, Ui&, const juce::StringArray& paramIds, std::function<void()> typeIn = {});
 }
 
 class Knob : public juce::Component, public juce::SettableTooltipClient
@@ -32,6 +33,12 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void setAccent (juce::Colour);
     void setLabel (const juce::String& t) { label.setText (t, juce::dontSendNotification); }
+    /** Faint, but still usable: it does nothing with the present settings. */
+    void setInUse (bool);
+    /** A dot on the ring where the playing has moved this value to (0..1), or nothing (-1). */
+    void setLive (float normalised);
+    /** The largest dial, in points. */
+    void setLargest (int d) { largest = d; resized(); }
     juce::Slider& slider() { return s; }
     const juce::String paramId;
 
@@ -40,10 +47,20 @@ private:
     {
         LearnSlider (Knob& k) : owner (k) {}
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
+        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { repaint(); }
         Knob& owner;
+        std::unique_ptr<ScopedDragNotification> gesture;
+        juce::Point<float> last;
+        double position = 0;
     };
     Ui& ui;
     Style style;
+    int largest = 96;
+    float live = -1.0f;
     LearnSlider s { *this };
     juce::Label label;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
@@ -81,6 +98,7 @@ class Choice : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     Choice (Ui&, const juce::String& paramId, const juce::String& label);
+    void setInUse (bool b) { setAlpha (b ? 1.0f : 0.45f); }
     void resized() override;
     void paintOverChildren (juce::Graphics&) override;
     juce::ComboBox& combo() { return box; }

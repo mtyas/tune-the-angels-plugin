@@ -86,20 +86,31 @@ void PresetBrowser::rebuild()
 
 void PresetBrowser::paint (juce::Graphics& g)
 {
-    g.fillAll (Colours::bg.withAlpha (0.92f));
-    auto r = getLocalBounds().reduced (40, 30);
+    g.fillAll (Colours::bg.withAlpha (0.8f));
+    const auto r = panelArea();
     g.setColour (Colours::panel);
     g.fillRoundedRectangle (r.toFloat(), 12.0f);
-    g.setColour (Colours::gold.withAlpha (0.6f));
+    g.setColour (Colours::line);
     g.drawRoundedRectangle (r.toFloat(), 12.0f, 1.0f);
     g.setColour (Colours::gold);
     g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
     g.drawText ("Presets", r.reduced (20, 12).removeFromTop (28), juce::Justification::centredLeft);
 }
 
+juce::Rectangle<int> PresetBrowser::panelArea() const
+{
+    return getLocalBounds().withSizeKeepingCentre (juce::jmin (1080, getWidth() - 40), juce::jmin (700, getHeight() - 32));
+}
+
+void PresetBrowser::mouseDown (const juce::MouseEvent& e)
+{
+    if (! panelArea().contains (e.getPosition()) && onClose)
+        onClose();
+}
+
 void PresetBrowser::resized()
 {
-    auto r = getLocalBounds().reduced (40, 30).reduced (20, 12);
+    auto r = panelArea().reduced (20, 12);
     auto top = r.removeFromTop (28);
     top.removeFromLeft (110);
     search.setBounds (top.removeFromLeft (260));
@@ -136,11 +147,12 @@ void PresetBrowser::paintListBoxItem (int row, juce::Graphics& g, int w, int h, 
     g.drawText (juce::String::fromUTF8 ("\xe2\x98\x85"), 6, 0, 24, h, juce::Justification::centred);
     g.setColour (shown[(size_t) row] == ui.proc.presets.currentIndex() ? Colours::gold : Colours::text);
     g.setFont (juce::FontOptions (15.0f));
-    g.drawText (p.name, 36, 0, w / 3, h, juce::Justification::centredLeft);
+    const int nameW = juce::jmin (280, w / 3), catX = 36 + nameW, textX = catX + 130;
+    g.drawText (p.name, 36, 0, nameW - 8, h, juce::Justification::centredLeft);
     g.setColour (Colours::textDim);
     g.setFont (juce::FontOptions (13.0f));
-    g.drawText (p.category + (p.factory ? "" : "  (user)"), 36 + w / 3, 0, 160, h, juce::Justification::centredLeft);
-    g.drawText (p.comment, 200 + w / 3, 0, w - (210 + w / 3), h, juce::Justification::centredLeft);
+    g.drawText (p.category + (p.factory ? "" : "  (user)"), catX, 0, 124, h, juce::Justification::centredLeft);
+    g.drawText (p.comment, textX, 0, w - textX - 14, h, juce::Justification::centredLeft);
 }
 
 void PresetBrowser::listBoxItemClicked (int row, const juce::MouseEvent& e)
@@ -172,7 +184,7 @@ ModeBar::ModeBar (Ui& u) : ui (u)
         btn.setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 2 ? juce::Button::ConnectedOnRight : 0));
         btn.onPress = [this, i] (bool popup) {
             if (popup)
-                ParamMenu::show (*this, ui, pid::mode);
+                ParamMenu::show (*this, ui, { pid::mode });
             else if (attachment != nullptr)
                 attachment->setValueAsCompleteGesture ((float) i);
         };
@@ -202,6 +214,12 @@ void ModeBar::resized()
     for (auto& btn : buttons)
         btn.setBounds (r.removeFromLeft (w));
 }
+
+#if JUCE_MAC
+static const char* const kCommand = "Cmd";
+#else
+static const char* const kCommand = "Ctrl";
+#endif
 
 HeaderBar::HeaderBar (Ui& u) : ui (u)
 {
@@ -236,8 +254,8 @@ HeaderBar::HeaderBar (Ui& u) : ui (u)
     b.setTooltip (a.getTooltip());
     undoBtn.onClick = [this] { ui.proc.undo.undo(); };
     redoBtn.onClick = [this] { ui.proc.undo.redo(); };
-    undoBtn.setTooltip ("Undo (Ctrl+Z)");
-    redoBtn.setTooltip ("Redo (Ctrl+Y / Ctrl+Shift+Z)");
+    undoBtn.setTooltip (juce::String ("Undo (") + kCommand + "+Z)");
+    redoBtn.setTooltip (juce::String ("Redo (") + kCommand + "+Y or " + kCommand + "+Shift+Z)");
 
     if (auto* prm = ui.param (pid::experience))
     {
@@ -252,7 +270,7 @@ HeaderBar::HeaderBar (Ui& u) : ui (u)
     fun.setTooltip ("Fun: the web app's game. Pure harmonies swell the cathedral, trigger miracles and the festive band.");
     pro.setTooltip ("Professional: a plain, predictable instrument. Nothing reacts to the harmony by itself.");
     fun.setColour (juce::TextButton::buttonOnColourId, Colours::gold);
-    pro.setColour (juce::TextButton::buttonOnColourId, Colours::angel (0));
+    pro.setColour (juce::TextButton::buttonOnColourId, Colours::gold);
 
     cpu.setFont (juce::FontOptions (12.0f));
     cpu.setColour (juce::Label::textColourId, Colours::textDim);
@@ -281,8 +299,7 @@ void HeaderBar::refresh()
 
 void HeaderBar::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (Colours::panel, 0, 0, Colours::bg, 0, (float) getHeight(), false));
-    g.fillAll();
+    g.fillAll (Colours::panel);
     g.setColour (Colours::line);
     g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
     auto r = getLocalBounds().reduced (14, 0);

@@ -6,15 +6,15 @@ PlayPage::PlayPage (Ui& u)
     : Page (u),
       alloc (u, pid::alloc, "Voice allocation"),
       steal (u, pid::steal, "When every angel is busy"),
-      legato (u, pid::legato, "Legato (slur instead of re-attack)"),
+      legato (u, pid::legato, "Legato: slur instead of a new attack"),
       fold (u, pid::rangeFold, "Fold notes into each angel's range"),
-      glide (u, pid::glide, "Glide"),
-      window (u, pid::chordWindow, "Chord window"),
+      glide (u, pid::glide, "Glide", Knob::Horizontal),
+      window (u, pid::chordWindow, "Chord window", Knob::Horizontal),
       bend (u, pid::bendRange, "Bend range"),
       vib (u, pid::vibrato, "Sung vibrato"),
-      modVib (u, pid::modVibrato, "Mod wheel vib."),
-      press (u, pid::pressureAmt, "Pressure/breath"),
-      vel (u, pid::velSens, "Velocity sens."),
+      modVib (u, pid::modVibrato, "Wheel vibrato"),
+      press (u, pid::pressureAmt, "Pressure"),
+      vel (u, pid::velSens, "Velocity"),
       transpose (u, pid::transpose, "Transpose"),
       fine (u, pid::fineTune, "Fine tune"),
       a4 (u, pid::a4, "A4"),
@@ -25,6 +25,7 @@ PlayPage::PlayPage (Ui& u)
       slide (u, pid::slideTarget, "Slide (CC74) moves"),
       mpeBend (u, pid::mpeBendRange, "Note bend"),
       slideAmt (u, pid::slideAmt, "Slide amount"),
+      ranges (u, -1),
       harmony (u, pid::harmony, "Parts under your melody"),
       harmonyKey (u, pid::harmonyKey, "Key"),
       harmonyScale (u, pid::harmonyScale, "Scale"),
@@ -33,9 +34,9 @@ PlayPage::PlayPage (Ui& u)
     for (auto* c : std::initializer_list<juce::Component*> { &alloc, &steal, &legato, &fold, &glide, &window, &bend, &vib, &modVib, &press, &vel,
                                                              &transpose, &fine, &a4, &brilliance, &quality, &multicore, &learnList, &clearAll,
                                                              &allocHelp, &engineInfo, &mpe, &slide, &mpeBend, &slideAmt, &mpeInfo,
-                                                             &harmony, &harmonyKey, &harmonyScale, &tuning })
+                                                             &harmony, &harmonyKey, &harmonyScale, &tuning, &ranges })
         addAndMakeVisible (c);
-    allocHelp.setFont (juce::FontOptions (14.0f));
+    allocHelp.setFont (juce::FontOptions (13.0f));
     allocHelp.setColour (juce::Label::textColourId, Colours::textDim);
     allocHelp.setJustificationType (juce::Justification::topLeft);
     engineInfo.setFont (juce::FontOptions (13.0f));
@@ -54,10 +55,21 @@ PlayPage::PlayPage (Ui& u)
                         "applies to the zone's master channel. A controller that sends its range (RPN 0) overrides this.");
     slide.setTooltip ("What sliding a finger along the key (CC74) does: in Vowel mode it can move the angel's vowel from Ooh to Ee; "
                       "with lyrics or speech it brightens the voice.");
+    // the long names do not fit in half a column: the tooltip has the rest
+    for (auto* c : { &mpe, &slide })
+    {
+        const int chosen = c->combo().getSelectedId(); // changeItemText forgets it
+        for (int i = 0; i < c->combo().getNumItems(); ++i)
+            c->combo().changeItemText (c->combo().getItemId (i), c->combo().getItemText (i).upToFirstOccurrenceOf (" (", false, false));
+        c->combo().setSelectedId (chosen, juce::dontSendNotification);
+    }
+    for (auto* l : { &allocHelp, &engineInfo, &mpeInfo })
+        l->setMinimumHorizontalScale (1.0f);
     learnList.setModel (this);
     learnList.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     learnList.setOpaque (false);
-    learnList.setRowHeight (26);
+    learnList.setRowHeight (24);
+    clearAll.setVisible (false);
     clearAll.onClick = [this] { ui.proc.midiLearn.clearAll(); };
     harmony.setTooltip ("Play a melody with one finger and the other angels add the parts below it. Choir order gives each part "
                         "to the angel that suits it. Not used with Unison or one MIDI channel per angel.");
@@ -66,88 +78,133 @@ PlayPage::PlayPage (Ui& u)
 
 void PlayPage::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().reduced (10);
-    auto col1 = r.removeFromLeft (r.getWidth() / 3);
-    r.removeFromLeft (10);
-    auto col2 = r.removeFromLeft ((r.getWidth() - 10) / 2);
-    r.removeFromLeft (10);
-    drawSection (g, col1.removeFromBottom (harmonyHeight), "Auto harmony");
-    col1.removeFromBottom (10);
-    drawSection (g, col1, "Voice allocation");
-    auto expr = col2.removeFromTop (col2.getHeight() / 2);
-    drawSection (g, expr, "Expression");
-    col2.removeFromTop (10);
-    drawSection (g, col2, "Tuning and engine");
-    drawSection (g, r.removeFromTop (mpeHeight), "MPE (per-note expression)");
-    r.removeFromTop (10);
-    drawSection (g, r, "MIDI learn (right-click any control)");
+    drawSection (g, allocArea, "Who sings which note");
+    drawSection (g, harmonyArea, "Auto harmony");
+    drawSection (g, exprArea, "Expression");
+    drawSection (g, tuneArea, "Tuning");
+    drawSection (g, mpeArea, "MPE: expression for each note");
+    drawSection (g, engineArea, "Voice engine");
+    drawSection (g, learnArea, "MIDI learn");
     if (maps.empty())
     {
         g.setColour (Colours::textDim);
         g.setFont (juce::FontOptions (13.0f));
-        g.drawFittedText ("No controller mapped yet.\nRight-click a knob, choose MIDI learn, then move a knob or fader on your keyboard.",
-                          learnList.getBounds().reduced (10), juce::Justification::centredTop, 4);
+        g.drawFittedText ("Right-click any control, choose MIDI learn, then move a knob or fader on your keyboard. It will be listed here.",
+                          learnList.getBounds().getUnion (clearAll.getBounds()), juce::Justification::topLeft, 6, 1.0f);
     }
 }
 
 void PlayPage::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    auto col1 = r.removeFromLeft (r.getWidth() / 3);
-    auto harm = col1.removeFromBottom (harmonyHeight).reduced (12, 0).withTrimmedTop (30).withTrimmedBottom (8);
-    col1 = col1.reduced (12, 30);
-    r.removeFromLeft (10);
-    auto col2 = r.removeFromLeft ((r.getWidth() - 10) / 2);
-    r.removeFromLeft (10);
+    const int gap = 10;
+    auto col1 = r.removeFromLeft ((r.getWidth() - 2 * gap) * 36 / 100);
+    r.removeFromLeft (gap);
+    auto col2 = r.removeFromLeft ((r.getWidth() - gap) / 2);
+    r.removeFromLeft (gap);
+    const auto inner = [] (juce::Rectangle<int> a) { return a.withTrimmedTop (30).reduced (12, 0).withTrimmedBottom (10); };
 
-    harmony.setBounds (harm.removeFromTop (48));
-    harm.removeFromTop (6);
-    layoutRow (harm.removeFromTop (48), { &harmonyKey, &harmonyScale });
+    harmonyArea = col1.removeFromBottom (136);
+    col1.removeFromBottom (gap);
+    allocArea = col1;
+    auto a = inner (allocArea);
+    alloc.setBounds (a.removeFromTop (46));
+    allocHelp.setBounds (a.removeFromTop (54));
+    steal.setBounds (a.removeFromTop (46));
+    a.removeFromTop (6);
+    legato.setBounds (a.removeFromTop (24));
+    fold.setBounds (a.removeFromTop (24));
+    a.removeFromTop (4);
+    glide.setBounds (a.removeFromTop (26));
+    window.setBounds (a.removeFromTop (26));
+    a.removeFromTop (6);
+    ranges.setBounds (a);
+    auto h = inner (harmonyArea);
+    harmony.setBounds (h.removeFromTop (46));
+    h.removeFromTop (4);
+    layoutRow (h.removeFromTop (46), { &harmonyKey, &harmonyScale });
 
-    alloc.setBounds (col1.removeFromTop (48));
-    col1.removeFromTop (6);
-    allocHelp.setBounds (col1.removeFromTop (78));
-    steal.setBounds (col1.removeFromTop (48));
-    col1.removeFromTop (8);
-    legato.setBounds (col1.removeFromTop (26));
-    fold.setBounds (col1.removeFromTop (26));
-    col1.removeFromTop (8);
-    layoutRow (col1.removeFromTop (100), { &glide, &window });
+    exprArea = col2.removeFromTop ((col2.getHeight() - gap) * 56 / 100);
+    col2.removeFromTop (gap);
+    tuneArea = col2;
+    auto e = inner (exprArea);
+    const int row = (e.getHeight() - 6) / 2;
+    layoutRow (e.removeFromTop (row), { &vib, &modVib, &bend });
+    e.removeFromTop (6);
+    layoutRow (e, { &press, &vel, &brilliance });
+    auto t = inner (tuneArea);
+    tuning.setBounds (t.removeFromBottom (28));
+    t.removeFromBottom (8);
+    layoutRow (t, { &transpose, &fine, &a4 });
 
-    auto expr = col2.removeFromTop (col2.getHeight() / 2).reduced (12, 30);
-    const int kh = juce::jmin (100, expr.getHeight() / 2);
-    layoutRow (expr.removeFromTop (kh), { &bend, &vib, &modVib });
-    layoutRow (expr.removeFromTop (kh), { &press, &vel });
-    col2.removeFromTop (10);
-    auto eng = col2.reduced (12, 30);
-    layoutRow (eng.removeFromTop (kh), { &transpose, &fine, &a4, &brilliance });
-    eng.removeFromTop (6);
-    quality.setBounds (eng.removeFromTop (48));
-    auto engRow = eng.removeFromTop (26);
-    tuning.setBounds (engRow.removeFromRight (110));
-    multicore.setBounds (engRow);
-    engineInfo.setBounds (eng);
-
-    auto mpeArea = r.removeFromTop (mpeHeight).reduced (12, 30);
-    r.removeFromTop (10);
-    layoutRow (mpeArea.removeFromTop (48), { &mpe, &slide });
-    mpeArea.removeFromTop (4);
-    auto knobs = mpeArea.removeFromLeft (juce::jmin (180, mpeArea.getWidth() / 2));
+    mpeArea = r.removeFromTop (208);
+    r.removeFromTop (gap);
+    engineArea = r.removeFromTop (166);
+    r.removeFromTop (gap);
+    learnArea = r;
+    auto m = inner (mpeArea);
+    layoutRow (m.removeFromTop (46), { &mpe, &slide });
+    m.removeFromTop (6);
+    auto knobs = m.removeFromLeft (m.getWidth() / 2);
     layoutRow (knobs, { &mpeBend, &slideAmt });
-    mpeArea.removeFromLeft (8);
-    mpeInfo.setBounds (mpeArea);
-
-    auto learn = r.reduced (12, 30);
-    clearAll.setBounds (learn.removeFromBottom (28).removeFromRight (120));
-    learn.removeFromBottom (6);
-    learnList.setBounds (learn);
+    m.removeFromLeft (8);
+    mpeInfo.setBounds (m);
+    auto en = inner (engineArea);
+    quality.setBounds (en.removeFromTop (46));
+    en.removeFromTop (4);
+    multicore.setBounds (en.removeFromTop (24));
+    engineInfo.setBounds (en);
+    auto l = inner (learnArea);
+    clearAll.setBounds (l.removeFromBottom (26).removeFromRight (100));
+    l.removeFromBottom (4);
+    learnList.setBounds (l);
 }
 
 void PlayPage::refresh()
 {
     if (! isVisible())
         return;
-    allocHelp.setText (allocDescriptions()[juce::jlimit (0, allocDescriptions().size() - 1, ui.snap.alloc)], juce::dontSendNotification);
+    if (ui.snap.alloc != shownAlloc)
+    {
+        shownAlloc = ui.snap.alloc;
+        allocHelp.setText (allocDescriptions()[juce::jlimit (0, allocDescriptions().size() - 1, shownAlloc)], juce::dontSendNotification);
+        const auto mode = (AllocMode) shownAlloc;
+        const bool parts = mode != AllocMode::Unison && mode != AllocMode::MidiChannel;
+        for (auto* c : { &harmony, &harmonyKey, &harmonyScale })
+            c->setInUse (parts);
+        steal.setInUse (mode != AllocMode::Unison);
+    }
+    ranges.refresh();
+    // where the player's hands have taken each setting: a dot on its ring
+    float bendNow = -1, wheelNow = -1, pressNow = -1, slideNow = -1;
+    for (auto& an : ui.snap.angels)
+        if (an.voiced)
+        {
+            if (std::abs (an.bend) > 0.001f)
+                bendNow = juce::jmax (bendNow, std::abs (an.bend));
+            if (an.wheel > 0.001f)
+                wheelNow = juce::jmax (wheelNow, an.wheel);
+            if (an.pressure > 0.001f)
+                pressNow = juce::jmax (pressNow, an.pressure);
+            if (std::abs (an.slide) > 0.001f)
+                slideNow = juce::jmax (slideNow, std::abs (an.slide));
+        }
+    const auto live = [this] (Knob& k, float amount) { k.setLive (amount < 0 ? -1.0f : amount * ui.param (k.paramId)->getValue()); };
+    live (bend, ui.snap.mpe ? -1.0f : bendNow);
+    live (mpeBend, ui.snap.mpe ? bendNow : -1.0f);
+    live (modVib, wheelNow);
+    live (press, pressNow);
+    live (slideAmt, slideNow);
+    const auto& tn = ui.proc.engine.tuning;
+    if (const auto t = tn.isMtsConnected() ? juce::String ("MTS-ESP") : tn.getName(); t != shownTuning)
+    {
+        shownTuning = t;
+        tuning.setButtonText ("Scale: " + t);
+    }
+    const bool mpeUsed = (MpeMode) (int) ui.apvts().getRawParameterValue (pid::mpe)->load() != MpeMode::Off;
+    slide.setInUse (mpeUsed);
+    mpeBend.setInUse (mpeUsed);
+    slideAmt.setInUse (mpeUsed && (SlideTarget) (int) ui.apvts().getRawParameterValue (pid::slideTarget)->load() != SlideTarget::Off);
     auto m = ui.proc.midiLearn.mappings();
     const bool changed = m.size() != maps.size()
                          || ! std::equal (m.begin(), m.end(), maps.begin(), [] (const auto& x, const auto& y) { return x.cc == y.cc && x.paramId == y.paramId; });
@@ -155,6 +212,7 @@ void PlayPage::refresh()
     {
         maps = std::move (m);
         learnList.updateContent();
+        clearAll.setVisible (! maps.empty());
         repaint();
     }
     juce::String mi;
@@ -173,13 +231,11 @@ void PlayPage::refresh()
 
     const auto learning = ui.proc.midiLearn.learningParam();
     juce::String info;
-    info << "Voice rendered at " << juce::String (ui.snap.internalRate / 1000.0, 1) << " kHz, "
-         << (int) std::thread::hardware_concurrency() << " CPU threads available.\n"
-         << "Classic quality matches the web app exactly and costs least; High renders at the host rate.\n"
-         << "Per-angel direct outputs can be enabled in your host (dry copies; the main mix stays complete).";
+    info << "Voices run at " << juce::String (ui.snap.internalRate / 1000.0, 1) << " kHz. Classic sounds like the web app and costs least; High follows the host's rate. "
+         << "Each angel also has its own dry output, which you can switch on in your host.";
     if (learning.isNotEmpty())
         if (auto* p = ui.param (learning))
-            info = "Waiting for a controller for \"" + p->getName (64) + "\"...\n\n" + info;
+            info = "Move a controller for \"" + p->getName (64) + "\"...";
     engineInfo.setText (info, juce::dontSendNotification);
 }
 
@@ -211,30 +267,32 @@ void PlayPage::listBoxItemClicked (int row, const juce::MouseEvent& e)
 
 EffectsPage::EffectsPage (Ui& u)
     : Page (u),
-      level (u, pid::reverbLevel, "Cathedral", Knob::Horizontal),
-      mix (u, pid::reverbMix, "Reverb amount"),
+      building (u, pid::reverbLevel, {}),
+      reverb (u),
+      plan (u),
+      tone (u),
+      meter (u),
+      mix (u, pid::reverbMix, "Amount"),
       shimmer (u, pid::shimmer, "Shimmer"),
       ensemble (u, pid::ensemble, "Ensemble"),
       warmth (u, pid::warmth, "Warmth"),
       silk (u, pid::silk, "Silk"),
       master (u, pid::masterVol, "Master"),
       width (u, pid::width, "Stereo width"),
-      festive (u, pid::festiveVol, "Miracle volume"),
-      backingVol (u, pid::backingVol, "Backing volume"),
+      festive (u, pid::festiveVol, "Miracles", Knob::Horizontal),
+      backingVol (u, pid::backingVol, "Band", Knob::Horizontal),
       comp (u, pid::comp, "Glue compressor"),
       limiter (u, pid::limiter, "Safety limiter"),
-      bloom (u, pid::bloom, "Reverb blooms as a harmony nears"),
-      growth (u, pid::growth, "Cathedral grows with each new harmony"),
-      miracles (u, pid::harmonyFx, "Miracle sounds on a locked harmony"),
-      backing (u, pid::backing, "Festive backing band (follows host tempo)"),
-      experience (u, pid::experience, "Experience")
+      bloom (u, pid::bloom, "Reverb blooms near a harmony"),
+      growth (u, pid::growth, "Cathedral grows with discoveries"),
+      miracles (u, pid::harmonyFx, "Miracles on a pure harmony"),
+      backing (u, pid::backing, "Festive band (host tempo)"),
+      experience (u, pid::experience, {})
 {
-    for (auto* c : std::initializer_list<juce::Component*> { &level, &mix, &shimmer, &ensemble, &warmth, &silk, &master, &width, &festive, &backingVol,
-                                                             &comp, &limiter, &bloom, &growth, &miracles, &backing, &experience, &stageName, &funHelp,
+    for (auto* c : std::initializer_list<juce::Component*> { &building, &reverb, &plan, &tone, &meter, &mix, &shimmer, &ensemble, &warmth, &silk, &master, &width, &festive, &backingVol,
+                                                             &comp, &limiter, &bloom, &growth, &miracles, &backing, &experience, &funHelp,
                                                              &resetGrimoire })
         addAndMakeVisible (c);
-    stageName.setFont (juce::FontOptions (17.0f));
-    stageName.setColour (juce::Label::textColourId, Colours::gold);
     funHelp.setFont (juce::FontOptions (13.0f));
     funHelp.setColour (juce::Label::textColourId, Colours::textDim);
     funHelp.setJustificationType (juce::Justification::topLeft);
@@ -243,72 +301,90 @@ EffectsPage::EffectsPage (Ui& u)
 
 void EffectsPage::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().reduced (10);
-    auto left = r.removeFromLeft (r.getWidth() / 2);
-    r.removeFromLeft (10);
-    auto cath = left.removeFromTop (left.getHeight() / 2);
-    drawSection (g, cath, "Cathedral");
-    left.removeFromTop (10);
-    drawSection (g, left, "Mix and master");
-    drawSection (g, r, "Harmony game (Fun mode)");
+    drawSection (g, cathArea, "Cathedral");
+    drawSection (g, planArea, "Stage plan: pan and volume");
+    drawSection (g, toneArea, "Tone and master");
+    drawSection (g, gameArea, "Harmony game");
 
     // grimoire: the twelve harmonies, found or not
     const int found = (int) ui.proc.uiState.getProperty ("grimoire", 0);
-    auto gr = r.reduced (12, 30).removeFromBottom (150);
-    gr.removeFromBottom (36);
-    const int cw = gr.getWidth() / 4, ch = gr.getHeight() / 3;
+    const int gap = 4, cw = (bookArea.getWidth() - 3 * gap) / 4, ch = (bookArea.getHeight() - 2 * gap) / 3;
     for (int i = 0; i < kHarmonies; ++i)
     {
-        juce::Rectangle<int> cell (gr.getX() + (i % 4) * cw, gr.getY() + (i / 4) * ch, cw - 4, ch - 4);
+        juce::Rectangle<int> cell (bookArea.getX() + (i % 4) * (cw + gap), bookArea.getY() + (i / 4) * (ch + gap), cw, ch);
         const auto& d = harmonyDefs()[(size_t) i];
         const bool has = (found >> i) & 1;
-        g.setColour (has ? juce::Colour (d.colour).withAlpha (0.25f) : Colours::panelHi);
-        g.fillRoundedRectangle (cell.toFloat(), 6.0f);
-        g.setColour (has ? juce::Colour (d.colour) : Colours::textDim);
+        const auto c = juce::Colour (d.colour).withMultipliedSaturation (0.55f).withMultipliedBrightness (0.88f);
+        g.setColour (has ? c.withAlpha (0.2f) : Colours::well);
+        g.fillRoundedRectangle (cell.toFloat(), 5.0f);
+        g.setColour (has ? c : Colours::textDim);
         g.setFont (juce::FontOptions (12.0f));
-        g.drawFittedText (has ? juce::String (d.poeticName) : juce::String (d.name) + " ?", cell.reduced (4), juce::Justification::centred, 2);
+        g.drawFittedText (has ? juce::String (d.poeticName) : juce::String (d.name), cell.reduced (4, 2), juce::Justification::centred, 2, 0.85f);
     }
 }
 
 void EffectsPage::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    auto left = r.removeFromLeft (r.getWidth() / 2);
-    r.removeFromLeft (10);
-    auto cath = left.removeFromTop (left.getHeight() / 2).reduced (12, 30);
-    stageName.setBounds (cath.removeFromTop (24));
-    level.setBounds (cath.removeFromTop (34));
-    cath.removeFromTop (6);
-    layoutRow (cath.removeFromTop (juce::jmin (100, cath.getHeight())), { &mix, &shimmer, &ensemble });
-    left.removeFromTop (10);
-    auto mixA = left.reduced (12, 30);
-    const int kh = juce::jmin (100, mixA.getHeight() / 2);
-    layoutRow (mixA.removeFromTop (kh), { &warmth, &silk, &width, &master });
-    mixA.removeFromTop (8);
-    comp.setBounds (mixA.removeFromTop (26).withWidth (240));
-    limiter.setBounds (mixA.removeFromTop (26).withWidth (240));
+    const int gap = 10;
+    auto left = r.removeFromLeft ((r.getWidth() - gap) * 54 / 100);
+    r.removeFromLeft (gap);
+    const auto inner = [] (juce::Rectangle<int> a) { return a.withTrimmedTop (34).reduced (12, 0).withTrimmedBottom (10); };
+    const int topHeight = (left.getHeight() - gap) * 52 / 100;
 
-    auto fun = r.reduced (12, 30);
-    experience.setBounds (fun.removeFromTop (48).withWidth (240));
-    fun.removeFromTop (4);
-    funHelp.setBounds (fun.removeFromTop (48));
-    for (auto* t : { &bloom, &growth, &miracles, &backing })
-        t->setBounds (fun.removeFromTop (26));
-    fun.removeFromTop (6);
-    layoutRow (fun.removeFromTop (juce::jmin (90, juce::jmax (0, fun.getHeight() - 160))), { &festive, &backingVol });
-    resetGrimoire.setBounds (r.reduced (12, 30).removeFromBottom (28).removeFromRight (170));
+    cathArea = left.removeFromTop (topHeight);
+    left.removeFromTop (gap);
+    toneArea = left;
+    planArea = r.removeFromTop (topHeight - 30);
+    r.removeFromTop (gap);
+    gameArea = r;
+
+    building.setBounds (cathArea.withHeight (34).withTrimmedTop (5).removeFromRight (250).withTrimmedRight (12));
+    auto c = inner (cathArea);
+    const int kh = juce::jlimit (84, 116, c.getHeight() / 3);
+    layoutRow (c.removeFromBottom (kh), { &mix, &shimmer, &ensemble });
+    c.removeFromBottom (6);
+    reverb.setBounds (c);
+
+    auto t = inner (toneArea);
+    layoutRow (t.removeFromBottom (kh), { &warmth, &silk, &width, &master });
+    t.removeFromBottom (6);
+    auto side = t.removeFromRight (t.getWidth() * 44 / 100).withTrimmedLeft (14);
+    tone.setBounds (t);
+    meter.setBounds (side.removeFromBottom (54));
+    comp.setBounds (side.removeFromTop (26));
+    limiter.setBounds (side.removeFromTop (26));
+
+    plan.setBounds (inner (planArea));
+
+    experience.setBounds (gameArea.withHeight (34).withTrimmedTop (5).removeFromRight (210).withTrimmedRight (12));
+    auto f = inner (gameArea);
+    funHelp.setBounds (f.removeFromTop (34));
+    auto row = f.removeFromTop (26);
+    layoutRow (row, { &bloom, &miracles });
+    row = f.removeFromTop (26);
+    layoutRow (row, { &growth, &backing });
+    row = f.removeFromTop (28);
+    layoutRow (row, { &festive, &backingVol }, 16);
+    f.removeFromTop (4);
+    resetGrimoire.setBounds (f.removeFromBottom (24).removeFromRight (150));
+    f.removeFromBottom (6);
+    bookArea = f;
 }
 
 void EffectsPage::refresh()
 {
     if (! isVisible())
         return;
-    stageName.setText (reverbStageNames()[juce::jlimit (0, 12, ui.snap.reverbLevel)], juce::dontSendNotification);
+    reverb.refresh();
+    plan.refresh();
+    tone.refresh();
+    meter.refresh();
     const bool fun = ui.snap.fun;
     for (juce::Component* c : std::initializer_list<juce::Component*> { &bloom, &growth, &miracles, &backing, &festive, &backingVol })
         c->setAlpha (fun ? 1.0f : 0.45f);
-    funHelp.setText (fun ? "Tune pure, healthy chords: the cathedral swells, angels celebrate, new harmonies enlarge the cathedral."
-                         : "Professional mode: nothing reacts to the harmony. These switches take effect when you choose Fun.",
+    funHelp.setText (fun ? "Sing pure, healthy chords: the cathedral swells, the angels celebrate and new harmonies enlarge it."
+                         : "Professional: nothing reacts to the harmony. The switches below work once you choose Fun.",
                      juce::dontSendNotification);
     const int found = (int) ui.proc.uiState.getProperty ("grimoire", 0);
     if (found != lastFound)
@@ -343,7 +419,8 @@ AboutPage::AboutPage (Ui& u) : Page (u)
         "  - Lyrics: one syllable per note, hyphenate words, - holds a vowel across notes.\n"
         "  - Keyswitches (default C1): restart, previous/next line, previous syllable, repeat, lines 1-7.\n"
         "  - Mod wheel = vibrato, aftertouch / breath (CC2) = air and brightness, CC11 = expression, sustain pedal holds the choir.\n"
-        "  - Right-click any control for MIDI learn. Ctrl+Z / Ctrl+Y undo and redo. Program changes load factory presets.\n"
+        "  - Right-click any control or picture for MIDI learn. Drag with Shift for fine steps, double-click for the default.\n"
+        "  - Undo and redo: Ctrl+Z / Ctrl+Y (Cmd on a Mac). Program changes load factory presets.\n"
         "  - Fun mode is the web app's harmony game; Professional mode keeps the instrument still and predictable.\n"),
                      false);
     addAndMakeVisible (credits);
@@ -354,7 +431,7 @@ void AboutPage::paint (juce::Graphics& g)
     auto r = getLocalBounds().reduced (10);
     drawSection (g, r, "About and credits");
     g.setColour (Colours::gold);
-    g.setFont (juce::FontOptions (34.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
     g.drawText ("Tune the Angels", r.reduced (24, 36).removeFromTop (44), juce::Justification::centredLeft);
 }
 

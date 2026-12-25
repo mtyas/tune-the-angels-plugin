@@ -6,7 +6,7 @@ VST3 · CLAP · Standalone · (AU on macOS, LV2 on Linux) — Windows, macOS, Li
 
 Created by **Matthew Tyas** ([mtyas.com](https://mtyas.com) · [Ko-fi](https://ko-fi.com/mtyas)). Voice engine: **[CHIMERA vocal synth](https://github.com/jamesondh/chimera-vocal-synth)** by Jameson Hodge.
 
-![The performance stage](docs/images/stage.png)
+![The Stage page, with the 2D stage](docs/images/stage.png)
 
 This plugin is the instrument version of the *Tune the Angels* web app. It keeps the voices, text-to-voice, effects and performance stage, and drops the sequencer and song player. In their place it adds what playing from a keyboard needs.
 
@@ -64,7 +64,15 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
 
 ### Stage
 - **The performance stage** is the web app's 3D scene, with the four angels animated live: they sing, glow and celebrate. Click an angel to select it.
-- If 3D isn't available, a 2D stage takes over.
+- If 3D isn't available, and while the 3D scene loads, a 2D stage takes over.
+
+![The 3D stage](docs/images/stage-3d.png)
+*The 3D stage. This picture of the scene was taken before the window was redesigned.*
+
+### Editing by hand
+- **Two maps for each angel**: drag a dot for vowel and breath, and another for purity and grace.
+- **More pictures to drag**: the key ranges on a piano, the places of the angels on the stage, the cathedral's echo and the tone curve.
+- Every value has a unit and can be typed. The window can be resized and remembers its size with your project.
 
 ### Fun or Professional
 - **Professional** (the default): the choir is a plain, predictable instrument. Nothing reacts to the harmony on its own.

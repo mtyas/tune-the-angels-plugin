@@ -126,9 +126,31 @@ namespace
 
     juce::String noteName (int n) { return juce::MidiMessage::getMidiNoteName (n, true, true, 4); }
 
+    /** "C4", "f#3", "Bb-1" or a plain MIDI number. */
+    int noteFromText (const juce::String& text)
+    {
+        const auto s = text.trim();
+        static const int steps[] = { 9, 11, 0, 2, 4, 5, 7 }; // A to G
+        const auto letter = juce::CharacterFunctions::toUpperCase (s[0]);
+        if (letter < 'A' || letter > 'G')
+            return juce::jlimit (0, 127, s.getIntValue());
+        int at = 1, note = steps[letter - 'A'];
+        for (; s[at] == '#' || s[at] == 'b'; ++at)
+            note += s[at] == '#' ? 1 : -1;
+        const auto octave = s.substring (at).trim();
+        return juce::jlimit (0, 127, note + 12 * ((octave.isEmpty() ? 4 : octave.getIntValue()) + 1));
+    }
+
+    /** A fixed number of decimals, and never "-0". */
+    juce::String fixed (float v, int decimals)
+    {
+        const auto s = decimals == 0 ? juce::String (juce::roundToInt (v)) : juce::String (v, decimals);
+        return s.startsWithChar ('-') && ! s.containsAnyOf ("123456789") ? s.substring (1) : s;
+    }
+
     Attr unit (const juce::String& label, int decimals = 2)
     {
-        return Attr().withLabel (label).withStringFromValueFunction ([decimals] (float v, int) { return juce::String (v, decimals); });
+        return Attr().withLabel (label).withStringFromValueFunction ([decimals] (float v, int) { return fixed (v, decimals); });
     }
 
     Attr percent()
@@ -139,7 +161,7 @@ namespace
 
     Attr db()
     {
-        return Attr().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1); });
+        return Attr().withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return fixed (v, 1); });
     }
 
     Attr ms()
@@ -152,6 +174,10 @@ namespace
         return Attr().withStringFromValueFunction ([] (float v, int) {
             const int p = juce::roundToInt (std::abs (v) * 100.0f);
             return p == 0 ? juce::String ("C") : (v < 0 ? "L" : "R") + juce::String (p);
+        }).withValueFromStringFunction ([] (const juce::String& text) {
+            const auto s = text.trim().toUpperCase();
+            const float amount = std::abs (s.retainCharacters ("0123456789.").getFloatValue()) / 100.0f;
+            return juce::jlimit (-1.0f, 1.0f, s.containsAnyOf ("L-") ? -amount : amount);
         });
     }
 
@@ -185,7 +211,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     perf->addChild (std::make_unique<APF> (id (pid::pressureAmt), "Pressure/breath amount", juce::NormalisableRange<float> (0.0f, 1.0f), 0.5f, percent()));
     perf->addChild (std::make_unique<APF> (id (pid::velSens), "Velocity sensitivity", juce::NormalisableRange<float> (0.0f, 1.0f), 0.7f, percent()));
     perf->addChild (std::make_unique<APB> (id (pid::keyswitch), "Lyric keyswitches", true));
-    perf->addChild (std::make_unique<API> (id (pid::ksBase), "Keyswitch base note", 0, 116, 24, juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return noteName (v); })));
+    perf->addChild (std::make_unique<API> (id (pid::ksBase), "Keyswitch base note", 0, 116, 24, juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return noteName (v); }).withValueFromStringFunction (noteFromText)));
     perf->addChild (std::make_unique<APB> (id (pid::rangeFold), "Fold notes into range", false));
     perf->addChild (std::make_unique<APF> (id (pid::speechRate), "Speech rate", skewed (0.5f, 2.0f, 1.0f), 1.0f, unit ("x", 2)));
     perf->addChild (std::make_unique<API> (id (pid::transpose), "Transpose", -24, 24, 0));
@@ -202,7 +228,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     auto fx = std::make_unique<juce::AudioProcessorParameterGroup> ("fx", "Mix and effects", "|");
     fx->addChild (std::make_unique<APF> (id (pid::masterVol), "Master volume", juce::NormalisableRange<float> (0.0f, 1.15f), 0.85f, percent()));
     fx->addChild (std::make_unique<APF> (id (pid::width), "Stereo width", juce::NormalisableRange<float> (0.0f, 1.5f), 1.0f, percent()));
-    fx->addChild (std::make_unique<API> (id (pid::reverbLevel), "Cathedral", 0, 12, 4, juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return reverbStageNames()[v]; })));
+    fx->addChild (std::make_unique<API> (id (pid::reverbLevel), "Cathedral", 0, 12, 4, juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return reverbStageNames()[v]; }).withValueFromStringFunction ([] (const juce::String& s) {
+        const int named = reverbStageNames().indexOf (s.trim(), true);
+        return named >= 0 ? named : juce::jlimit (0, 12, s.getIntValue());
+    })));
     fx->addChild (std::make_unique<APF> (id (pid::reverbMix), "Reverb amount", juce::NormalisableRange<float> (0.0f, 2.0f), 1.0f, percent()));
     fx->addChild (std::make_unique<APF> (id (pid::shimmer), "Shimmer", juce::NormalisableRange<float> (0.0f, 2.0f), 1.0f, percent()));
     fx->addChild (std::make_unique<APF> (id (pid::ensemble), "Ensemble", juce::NormalisableRange<float> (0.0f, 0.5f), 0.08f, percent()));
@@ -238,7 +267,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         g->addChild (std::make_unique<API> (P (pid::octave), pre + "octave", -2, 2, 0));
         g->addChild (std::make_unique<APF> (P (pid::female), pre + "femininity", juce::NormalisableRange<float> (0.0f, 1.0f), info.female, percent()));
         g->addChild (std::make_unique<APF> (P (pid::child), pre + "youth", juce::NormalisableRange<float> (0.0f, 1.0f), info.child, percent()));
-        auto noteAttr = juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return noteName (v); });
+        auto noteAttr = juce::AudioParameterIntAttributes().withStringFromValueFunction ([] (int v, int) { return noteName (v); }).withValueFromStringFunction (noteFromText);
         g->addChild (std::make_unique<API> (P (pid::low), pre + "range low", 0, 127, info.low, noteAttr));
         g->addChild (std::make_unique<API> (P (pid::high), pre + "range high", 0, 127, info.high, noteAttr));
         g->addChild (std::make_unique<API> (P (pid::chan), pre + "MIDI channel", 0, 16, i + 1,

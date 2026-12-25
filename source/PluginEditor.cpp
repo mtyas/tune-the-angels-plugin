@@ -34,18 +34,20 @@ TuneTheAngelsEditor::TuneTheAngelsEditor (TuneTheAngelsProcessor& p)
     tabs.setCurrentTabIndex (juce::jlimit (0, (int) pages.size() - 1, (int) proc.uiState.getProperty ("page", 0)));
 
     header.onBrowse = [this] { showBrowser (browser == nullptr); };
-    addAndMakeVisible (header);
-    addAndMakeVisible (tabs);
-    addAndMakeVisible (modeBar); // over the empty right-hand end of the tab row
+    addAndMakeVisible (content);
+    content.addAndMakeVisible (header);
+    content.addAndMakeVisible (tabs);
+    content.addAndMakeVisible (modeBar); // over the empty right-hand end of the tab row
 
     keyboard.setWantsKeyboardFocus (false);
-    addAndMakeVisible (keyboard);
+    content.addAndMakeVisible (keyboard);
 
+    const int lastWidth = (int) proc.uiState.getProperty ("w", 1280), lastHeight = (int) proc.uiState.getProperty ("h", 820); // setResizeLimits calls resized(), which stores the smallest size
     setResizable (true, true);
     setResizeLimits (980, 640, 2600, 1700);
     if (auto* c = getConstrainer())
         c->setMinimumOnscreenAmounts (60, 60, 60, 60);
-    setSize ((int) proc.uiState.getProperty ("w", 1280), (int) proc.uiState.getProperty ("h", 820));
+    setSize (lastWidth, lastHeight);
     setWantsKeyboardFocus (true);
     startTimerHz (30);
 }
@@ -62,23 +64,22 @@ TuneTheAngelsEditor::~TuneTheAngelsEditor()
 void TuneTheAngelsEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::bg);
-    auto r = getLocalBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (Colours::angel (ui.selected).withAlpha (0.08f), r.getCentreX(), 0, Colours::bg.withAlpha (0.0f), r.getCentreX(),
-                                             r.getHeight() * 0.6f, false));
-    g.fillRect (r);
 }
 
 void TuneTheAngelsEditor::resized()
 {
-    auto r = getLocalBounds();
+    const float scale = juce::jlimit (0.86f, 2.2f, juce::jmin ((float) getWidth() / 1280.0f, (float) getHeight() / 820.0f));
+    content.setTransform (juce::AffineTransform::scale (scale));
+    content.setBounds (0, 0, (int) std::ceil ((float) getWidth() / scale), (int) std::ceil ((float) getHeight() / scale));
+    auto r = content.getLocalBounds();
     header.setBounds (r.removeFromTop (52));
-    keyboard.setBounds (r.removeFromBottom (juce::jlimit (60, 96, getHeight() / 10)));
+    keyboard.setBounds (r.removeFromBottom (juce::jlimit (60, 96, r.getHeight() / 10)));
     keyboard.setKeyWidth ((float) keyboard.getWidth() / 52.0f); // the full 88 keys (52 white) fill the width
     keyboard.setLowestVisibleKey (21);
     tabs.setBounds (r);
     modeBar.setBounds (r.removeFromTop (34).removeFromRight (290).withTrimmedRight (10));
     if (browser != nullptr)
-        browser->setBounds (getLocalBounds().withTrimmedTop (52).reduced (getWidth() / 6, 30));
+        browser->setBounds (content.getLocalBounds().withTrimmedTop (52));
     proc.uiState.setProperty ("w", getWidth(), nullptr);
     proc.uiState.setProperty ("h", getHeight(), nullptr);
 }
@@ -95,7 +96,7 @@ void TuneTheAngelsEditor::showBrowser (bool show)
                                     if (sp != nullptr)
                                         sp->showBrowser (false);
                                 }); };
-    addAndMakeVisible (*browser);
+    content.addAndMakeVisible (*browser);
     resized();
 }
 

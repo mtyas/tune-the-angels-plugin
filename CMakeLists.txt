@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TuneTheAngels VERSION 1.0.4 LANGUAGES C CXX)
+project(TuneTheAngels VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -114,6 +114,7 @@ set(TTA_SOURCES
     source/state/PresetManager.cpp
     source/ui/LookAndFeel.cpp
     source/ui/Widgets.cpp
+    source/ui/Pictures.cpp
     source/ui/HeaderBar.cpp
     source/ui/StagePage.cpp
     source/ui/AngelsPage.cpp

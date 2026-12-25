@@ -2,13 +2,17 @@
 
 namespace tta
 {
+namespace
+{
+    constexpr int kJumpHeight = 288;
+}
+
 LyricsPage::LyricsPage (Ui& u)
     : Page (u),
-      rate (u, pid::speechRate, "Speech rate"),
-      window (u, pid::chordWindow, "Chord window"),
+      rate (u, pid::speechRate, "Speech rate", Knob::Horizontal),
       advance (u, pid::lyricAdvance, "Lyric advance"),
-      keyswitch (u, pid::keyswitch, "Lyric keyswitches"),
-      ksBase (u, pid::ksBase, "Keyswitch base")
+      keyswitch (u, pid::keyswitch, "Jump with keys on the keyboard"),
+      ksBase (u, pid::ksBase, "First key", Knob::Horizontal)
 {
     for (auto* e : { &lyrics, &speech })
     {
@@ -32,17 +36,19 @@ LyricsPage::LyricsPage (Ui& u)
     help.setFont (juce::FontOptions (13.0f));
     help.setColour (juce::Label::textColourId, Colours::textDim);
     help.setJustificationType (juce::Justification::topLeft);
+    help.setMinimumHorizontalScale (1.0f);
     error.setColour (juce::Label::textColourId, Colours::bad);
     for (auto* l : { &help, &error })
         addAndMakeVisible (l);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &rate, &window, &advance, &keyswitch, &ksBase, &restart, &prevLine, &nextLine, &prevSyl, &repeat })
+    for (auto* c : std::initializer_list<juce::Component*> { &rate, &advance, &keyswitch, &ksBase })
         addAndMakeVisible (c);
-    restart.onClick = [this] { ui.proc.engine.cursorCommand (0); };
-    prevLine.onClick = [this] { ui.proc.engine.cursorCommand (1); };
-    nextLine.onClick = [this] { ui.proc.engine.cursorCommand (2); };
-    prevSyl.onClick = [this] { ui.proc.engine.cursorCommand (3); };
-    repeat.onClick = [this] { ui.proc.engine.cursorCommand (4); };
+    for (int i = 0; i < 12; ++i)
+    {
+        jumps[(size_t) i].onClick = [this, i] { ui.proc.engine.cursorCommand (i); };
+        jumps[(size_t) i].setTooltip ("Click, or play this key, to jump there. The next note sings from that place.");
+        addAndMakeVisible (jumps[(size_t) i]);
+    }
     advance.setTooltip ("Per chord: notes started together share a syllable. Per note: every note sings the next one. "
                         "Per angel: each angel walks through the lyrics on its own (counterpoint).");
     keyswitch.setTooltip ("12 keys from the base note: restart, previous line, next line, previous syllable, repeat, then lines 1-7.");
@@ -71,13 +77,13 @@ void LyricsPage::timerCallback()
 void LyricsPage::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().reduced (10);
-    auto right = r.removeFromRight (r.getWidth() * 2 / 5);
+    auto right = r.removeFromRight (r.getWidth() * 42 / 100);
     r.removeFromRight (10);
     drawSection (g, r, "Sung lyrics");
-    auto sp = right.removeFromTop (right.getHeight() / 2);
-    drawSection (g, sp, "Spoken text (Speak mode: one line per key)");
+    auto sp = right.removeFromTop (right.getHeight() - kJumpHeight - 10);
+    drawSection (g, sp, "Spoken text (Speak mode, one line per key)");
     right.removeFromTop (10);
-    drawSection (g, right, "Lyric cursor");
+    drawSection (g, right, "Jump to a place in the words");
 
     // syllable chips: the current one glows, click to jump
     chips.clear();
@@ -108,6 +114,11 @@ void LyricsPage::paint (juce::Graphics& g)
         const bool cur = (int) i == ui.snap.cursor && ui.snap.mode == (int) Mode::Sing;
         g.setColour (cur ? Colours::gold : (s.melisma ? Colours::panelHi.darker (0.3f) : Colours::panelHi));
         g.fillRoundedRectangle (chip.toFloat(), 12.0f);
+        if ((int) i == ui.snap.next && ui.snap.mode == (int) Mode::Sing) // the next note starts here
+        {
+            g.setColour (Colours::gold);
+            g.drawRoundedRectangle (chip.toFloat().reduced (0.8f), 11.0f, 1.6f);
+        }
         g.setColour (cur ? Colours::bg : (s.melisma ? Colours::textDim : Colours::text));
         g.drawText (txt, chip, juce::Justification::centred);
         if (s.wordEnd && ! s.melisma)
@@ -132,31 +143,36 @@ void LyricsPage::mouseDown (const juce::MouseEvent& e)
 void LyricsPage::resized()
 {
     auto r = getLocalBounds().reduced (10);
-    auto right = r.removeFromRight (r.getWidth() * 2 / 5);
+    auto right = r.removeFromRight (r.getWidth() * 42 / 100);
     r.removeFromRight (10);
 
-    auto left = r.reduced (12, 30);
-    auto top = left.removeFromTop (28);
+    auto left = r.reduced (12, 8);
+    auto top = left.removeFromTop (26);
     lang.setBounds (top.removeFromRight (160));
     left.removeFromTop (6);
-    help.setBounds (left.removeFromTop (70));
-    lyrics.setBounds (left.removeFromTop (left.getHeight() / 2));
-    error.setBounds (left.removeFromTop (20));
-    left.removeFromTop (6);
+    auto words = left.removeFromTop (juce::jmax (150, left.getHeight() * 45 / 100));
+    lyrics.setBounds (words);
+    help.setBounds (left.removeFromTop (58));
+    left.removeFromTop (2);
+    error.setBounds (left.removeFromTop (18));
+    left.removeFromTop (4);
     chipsArea = left;
 
-    auto sp = right.removeFromTop (right.getHeight() / 2).reduced (12, 30);
-    rate.setBounds (sp.removeFromRight (100).withHeight (100));
-    sp.removeFromRight (8);
+    auto sp = right.removeFromTop (right.getHeight() - kJumpHeight - 10).reduced (12, 8).withTrimmedTop (28);
+    rate.setBounds (sp.removeFromBottom (26));
+    sp.removeFromBottom (6);
     speech.setBounds (sp);
     right.removeFromTop (10);
-    auto cur = right.reduced (12, 30);
-    layoutRow (cur.removeFromTop (30), { &restart, &prevLine, &nextLine, &prevSyl, &repeat }, 6);
-    cur.removeFromTop (10);
-    auto row = cur.removeFromTop (100);
-    layoutRow (row, { &advance, &window, &ksBase }, 10);
-    advance.setBounds (advance.getBounds().withHeight (48));
-    keyswitch.setBounds (cur.removeFromTop (28).withWidth (220));
+    auto cur = right.reduced (12, 8).withTrimmedTop (26);
+    auto low = cur.removeFromBottom (50);
+    advance.setBounds (low.removeFromRight (low.getWidth() * 2 / 5).withTrimmedTop (2));
+    low.removeFromRight (14);
+    keyswitch.setBounds (low.removeFromTop (24));
+    ksBase.setBounds (low);
+    cur.removeFromBottom (8);
+    const int gap = 6, w = (cur.getWidth() - 2 * gap) / 3, h = (cur.getHeight() - 3 * gap) / 4;
+    for (int i = 0; i < 12; ++i)
+        jumps[(size_t) i].setBounds (cur.getX() + (i / 4) * (w + gap), cur.getY() + (i % 4) * (h + gap), w, h);
 }
 
 void LyricsPage::refresh()
@@ -166,9 +182,28 @@ void LyricsPage::refresh()
     if (! isTimerRunning())
         pullTexts();
     error.setText (ui.proc.engine.textError(), juce::dontSendNotification);
-    if (ui.snap.cursor != lastCursor || ui.proc.engine.lyricsGeneration() != lastGen)
+    const int base = (int) ui.apvts().getRawParameterValue (pid::ksBase)->load();
+    const bool switches = ui.apvts().getRawParameterValue (pid::keyswitch)->load() > 0.5f;
+    if (base != lastBase || switches != lastSwitches)
+    {
+        static const char* what[] = { "Restart", "Previous line", "Next line", "Previous syllable", "Repeat", "Line 1", "Line 2", "Line 3", "Line 4", "Line 5", "Line 6", "Line 7" };
+        for (int i = 0; i < 12; ++i)
+            jumps[(size_t) i].setButtonText ((switches ? juce::MidiMessage::getMidiNoteName (base + i, true, true, 4) + "   " : juce::String()) + what[i]);
+        lastBase = base;
+        lastSwitches = switches;
+        ksBase.setInUse (switches);
+    }
+    if (ui.snap.mode != lastMode)
+    {
+        lastMode = ui.snap.mode;
+        rate.setInUse (lastMode == (int) Mode::Speak);
+        advance.setInUse (lastMode != (int) Mode::Vowel);
+        lastCursor = -2;
+    }
+    if (ui.snap.cursor != lastCursor || ui.snap.next != lastNext || ui.proc.engine.lyricsGeneration() != lastGen)
     {
         lastCursor = ui.snap.cursor;
+        lastNext = ui.snap.next;
         lastGen = ui.proc.engine.lyricsGeneration();
         repaint (chipsArea.expanded (4));
     }

@@ -95,6 +95,15 @@ public:
 
     void reset() noexcept { z1 = z2 = 0; }
 
+    /** The filter's gain at a frequency, in dB (for the tone picture). */
+    double gainDbAt (double freq, double sampleRate) const noexcept
+    {
+        const double w = 2.0 * 3.14159265358979323846 * freq / sampleRate;
+        const double c1 = std::cos (w), s1 = std::sin (w), c2 = std::cos (2 * w), s2 = std::sin (2 * w);
+        const double nr = B0 + B1 * c1 + B2 * c2, ni = B1 * s1 + B2 * s2, dr = 1 + A1 * c1 + A2 * c2, di = A1 * s1 + A2 * s2;
+        return 10.0 * std::log10 (std::fmax (1e-12, (nr * nr + ni * ni) / (dr * dr + di * di)));
+    }
+
     /** Kill denormals and runaway states after silence. */
     void sanitize() noexcept
     {

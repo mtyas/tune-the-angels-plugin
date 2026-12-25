@@ -647,6 +647,8 @@ void ChoirEngine::pushExpression (int a, int offset) noexcept
     const int ch = r.channel;
     const float pr = std::max ({ zoneValue (chanPress, ch), zoneValue (chanBreath, ch), r.polyPress });
     const float amt = val (p.pressureAmt);
+    r.pressure = pr;
+    r.wheel = zoneValue (chanMod, ch);
     AEv e;
     e.type = AEv::Expr;
     e.offset = offset;
@@ -657,7 +659,7 @@ void ChoirEngine::pushExpression (int a, int offset) noexcept
         e.press *= 0.82f;
         e.bright -= 0.15f;
     }
-    e.vib = val (p.modVibrato) * zoneValue (chanMod, ch);
+    e.vib = val (p.modVibrato) * r.wheel;
 
     // MPE slide: the vowel in Vowel mode (see readParams), the brightness otherwise
     r.slide = mpeOn ? chanSlide[(size_t) ch] : 0.0f;
@@ -1239,12 +1241,18 @@ void ChoirEngine::publishSnapshot() noexcept
         s.healths[1] = (float) r.info.breath_health;
         s.healths[2] = (float) r.info.purity_health;
         s.healths[3] = (float) r.info.grace_health;
+        s.vowel = (float) r.tune.vowel;
+        s.bend = chanBend[(size_t) r.channel];
+        s.slide = r.slide;
+        s.wheel = r.wheel;
+        s.pressure = r.pressure;
     }
     snap.harmony = lastHarmony;
     snap.celebrations = celebrations;
     snap.celebrationHarmony = celebrationHarmony;
     snap.celebrationRoot = celebrationRoot;
     snap.cursor = cursor;
+    snap.next = forcedNext;
     snap.lyricsCount = lyrics != nullptr ? (int) lyrics->count : 0;
     snap.speechLines = speech != nullptr ? (int) speech->lines : 0;
     snap.lyricsGeneration = lyricsGen;
