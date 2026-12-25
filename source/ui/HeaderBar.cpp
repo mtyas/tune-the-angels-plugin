@@ -252,7 +252,7 @@ HeaderBar::HeaderBar (Ui& u) : ui (u)
     };
     a.setTooltip ("A/B compare: two versions of the sound. The other slot keeps what you leave.");
     b.setTooltip (a.getTooltip());
-    undoBtn.onClick = [this] { ui.proc.undo.undo(); };
+    undoBtn.onClick = [this] { ui.proc.undoLastChange(); };
     redoBtn.onClick = [this] { ui.proc.undo.redo(); };
     undoBtn.setTooltip (juce::String ("Undo (") + kCommand + "+Z)");
     redoBtn.setTooltip (juce::String ("Redo (") + kCommand + "+Y or " + kCommand + "+Shift+Z)");

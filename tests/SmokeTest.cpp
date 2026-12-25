@@ -819,11 +819,7 @@ static void runTests (const juce::String& part)
         std::printf ("undo\n");
         onMessageThread ([&] { p.undo.beginNewTransaction(); });
         setParam (p, "glide", 500.0f);
-        pumpMessages (200); // the APVTS copies parameter values into its (undoable) tree on a timer
-        onMessageThread ([&] {
-            p.undo.beginNewTransaction();
-            p.undo.undo();
-        });
+        onMessageThread ([&] { p.undoLastChange(); }); // straight away, as a quick Ctrl+Z would
         pumpMessages (100);
         CHECK (std::abs (p.apvts.getRawParameterValue ("glide")->load() - 500.0f) > 1.0f);
 

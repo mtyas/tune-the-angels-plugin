@@ -45,6 +45,14 @@ public:
 
     // ------------------------------------------------------------------ for the editor
     juce::UndoManager undo;
+
+    // Parameter changes reach the undo history on a timer, up to half a second late. Record them
+    // first, so that undoing straight after a change takes back that change and not the one before.
+    bool undoLastChange()
+    {
+        apvts.copyState();
+        return undo.undo();
+    }
     juce::AudioProcessorValueTreeState apvts;
     tta::ChoirEngine engine;
     tta::MidiLearn midiLearn;
