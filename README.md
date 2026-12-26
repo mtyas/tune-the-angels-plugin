@@ -84,7 +84,7 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
 
 ### Workflow
 - **Presets**:
-  - 38 factory presets, with categories, favourites and search.
+  - 38 factory presets, with categories, favourites, last used, random and search.
   - Save, import and export (`.ttapreset`, plain XML).
   - A/B comparison and Init. Program changes load factory presets.
 - **MIDI learn**: right-click any control, then move a knob on your controller.

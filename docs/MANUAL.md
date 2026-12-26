@@ -275,10 +275,14 @@ A harmony is "locked" when every singing angel is within a few cents of a recogn
 ## Presets
 
 The **preset name** in the header opens the browser, where you can:
-- search, filter by category, or show favourites only
-- double-click a preset to load it
-- import or export `.ttapreset` files
-- open the user preset folder
+- choose a group on the left: all presets, your favourites, the last ones used, your own, or a category
+- search in the names, categories and descriptions
+- click a preset, or move with the up and down keys, to load it while the browser stays open. Return, a double-click or a click outside closes it
+- click a star to mark a favourite
+- load a **Random** preset of the group
+- rename or delete your own presets, import or export `.ttapreset` files, and open the preset folder
+
+◀ ▶ in the header stay within the group chosen in the browser, for example your favourites.
 
 User presets are saved to `Documents/Tune the Angels/Presets`. A preset stores every parameter and the lyrics, speech text and language. It does not store your MIDI learn mappings or the window layout, which belong to the project.
 

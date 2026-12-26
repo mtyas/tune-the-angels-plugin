@@ -906,6 +906,45 @@ static void runTests (const juce::String& part)
         onMessageThread ([&] { p.undo.undo(); }); // a preset load is undoable
         CHECK (p.undo.canRedo());
 
+        std::printf ("preset browser\n");
+        onMessageThread ([&] {
+            using PM = tta::PresetManager;
+            auto& pm = p.presets;
+            const auto keep = pm.group();
+            pm.setGroup ("Pad");
+            const auto pads = pm.listed ("Pad");
+            CHECK (pads.size() > 2);
+            pm.load (pads.back());
+            pm.loadNext(); // from the last to the first of the category
+            CHECK (pm.currentIndex() == pads.front());
+            pm.loadPrevious();
+            CHECK (pm.currentIndex() == pads.back());
+            for (int i = 0; i < 20; ++i)
+            {
+                const int before = pm.currentIndex();
+                CHECK (pm.loadRandom() && pm.currentIndex() != before && pm.presets()[(size_t) pm.currentIndex()].category == "Pad");
+            }
+            CHECK (pm.listed (PM::lastUsed).front() == pm.currentIndex());
+            const auto fav = pm.presets()[(size_t) pads.front()];
+            const bool was = pm.isFavourite (fav);
+            if (! was)
+                pm.toggleFavourite (fav);
+            const auto favourites = pm.listed (PM::favouriteOnes);
+            CHECK (std::find (favourites.begin(), favourites.end(), pads.front()) != favourites.end());
+            if (! was)
+                pm.toggleFavourite (fav);
+
+            const juce::String name = "Smoke test " + juce::Uuid().toString().substring (0, 8);
+            CHECK (pm.save (name, "User", {}, {}));
+            const int mine = pm.currentIndex();
+            CHECK (mine >= 0 && pm.isIn (pm.presets()[(size_t) mine], PM::ownOnes) && ! pm.isIn (fav, PM::ownOnes));
+            CHECK (! pm.rename (pads.front(), "Nope"));
+            CHECK (pm.rename (mine, name + " b") && pm.currentName() == name + " b");
+            pm.presets()[(size_t) pm.currentIndex()].file.deleteFile();
+            pm.rescan();
+            pm.setGroup (keep);
+        });
+
         std::printf ("editor open/close\n");
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed;
