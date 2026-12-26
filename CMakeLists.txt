@@ -157,7 +157,8 @@ if(TTA_BUILD_TESTS)
         tests/TestMain.cpp
         source/engine/VoiceAllocator.cpp
         source/engine/HarmonyDetector.cpp
-        source/engine/Phonetics.cpp)
+        source/engine/Phonetics.cpp
+        source/engine/WorkerPool.cpp)
     target_include_directories(TuneTheAngelsTests PRIVATE source)
     target_link_libraries(TuneTheAngelsTests PRIVATE juce::juce_core PUBLIC juce::juce_recommended_config_flags)
     target_compile_definitions(TuneTheAngelsTests PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0)

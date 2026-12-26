@@ -8,6 +8,7 @@
 - **The CPU figure** now counts only time spent computing, as a share of the whole computer. It used to count waiting too, against a single core.
 - **38 new factory presets** in place of the 21 old ones, with auto harmony, languages, speech, solos and expressive leads. All but *Web App Classic* use the 48 kHz voice.
 - **Fixed:** Undo straight after a change could take back the change before it.
+- **Fixed: two ways the plugin could crash.** On Windows, when the computer was too busy for its helper threads to keep up; and on any system, when the reverb's space changed while playing.
 
 ## 1.1.0 — 2026-12-25
 

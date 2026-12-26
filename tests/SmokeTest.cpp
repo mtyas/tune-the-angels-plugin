@@ -400,6 +400,7 @@ static void runTests (const juce::String& part);
 // No argument runs everything; "features" (harmony, tuning, words in time) and "basics" are the two halves
 int main (int argc, char** argv)
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // if it crashes, what it said is not lost
     juce::ScopedJuceInitialiser_GUI gui;
     std::atomic<bool> finished { false };
     const juce::String part (argc > 1 ? argv[1] : "");
@@ -625,8 +626,43 @@ void testSong (TuneTheAngelsProcessor& p)
 }
 } // namespace
 
+// The space changes over and over while the audio runs: its impulse responses come from another thread
+static void testSpaceChanges()
+{
+    std::printf ("the space changes while it plays\n");
+    tta::CathedralReverb reverb;
+    juce::AudioBuffer<float> b (2, 64);
+    bool finite = true;
+    int heard = 0;
+    for (int round = 0; round < 4; ++round)
+    {
+        reverb.prepare (8000.0, 64); // a low rate: short impulse responses, so many of them
+        const auto until = juce::Time::getMillisecondCounter() + 250;
+        while (juce::Time::getMillisecondCounter() < until)
+        {
+            if (reverb.currentLevel() == (round + heard) % 2)
+                ++heard;
+            reverb.setTargets ((round + heard) % 2, 1.0f, 1.0f, 0.0f);
+            b.clear();
+            b.setSample (0, 0, 0.5f);
+            reverb.process (b.getWritePointer (0), b.getWritePointer (1), 64);
+            finite &= std::isfinite (b.getMagnitude (0, 64));
+        }
+    }
+    std::printf ("   %d changes\n", heard);
+    CHECK (finite);
+    CHECK (heard > 24);
+}
+
 static void runTests (const juce::String& part)
 {
+    if (part.isEmpty() || part == "spaces")
+        testSpaceChanges();
+    if (part == "spaces")
+    {
+        std::printf ("\n%d checks, %d failed\n", checks, failures);
+        return;
+    }
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     {
         std::unique_ptr<TuneTheAngelsProcessor> proc;
