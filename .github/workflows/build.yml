@@ -121,3 +121,12 @@ jobs:
         with:
           files: artifacts/*.zip
           generate_release_notes: true
+          body: |
+            - **Fixed: two ways the plugin could crash.** On Windows, when the computer was too busy for the helper threads to keep up; and on any system, when the reverb's space changed while a song was playing. Updating is recommended.
+            - **Velocity matters**: a harder touch is louder and brighter in all three voice modes.
+            - **The mod wheel** adds vibrato to lyrics and speech too, not only to vowels.
+            - **A 48 kHz voice**, the new default. Saved songs keep the quality they had.
+            - **38 new presets** in place of the 21 old ones, and a browser with groups, last used, your own presets and Random.
+            - Undo straight after a change takes back that change.
+
+            Existing songs follow the velocity of their notes now. Set *Velocity* on the Play page to 0 to switch that off.
