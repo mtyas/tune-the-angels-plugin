@@ -221,7 +221,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     auto engine = std::make_unique<juce::AudioProcessorParameterGroup> ("engine", "Engine", "|");
     engine->addChild (std::make_unique<APF> (id (pid::brilliance), "Brilliance", skewed (1500.0f, 9000.0f, 3770.0f), 3770.0f, unit ("Hz", 0)));
-    engine->addChild (std::make_unique<APC> (id (pid::quality), "Quality", juce::StringArray { "Classic (30.5 kHz, as the web app)", "High (host rate)" }, 0));
+    engine->addChild (std::make_unique<APC> (id (pid::quality), "Quality", juce::StringArray { "Classic (30.5 kHz, as the web app)", "High (host rate)", "48 kHz" }, 2));
     engine->addChild (std::make_unique<APB> (id (pid::multicore), "Multicore rendering", true));
     layout.add (std::move (engine));
 

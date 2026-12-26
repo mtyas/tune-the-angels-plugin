@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Chapel Close-up" category="Choir" author="Matthew Tyas" comment="Close microphones in a small wooden chapel: open top end, every consonant.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="reverbLevel" value="1"/>
+  <PARAM id="reverbMix" value="0.6"/>
+  <PARAM id="shimmer" value="0"/>
+  <PARAM id="ensemble" value="0"/>
+  <PARAM id="brilliance" value="6500"/>
+  <PARAM id="silk" value="-0.5"/>
+  <PARAM id="width" value="0.8"/>
+  <PARAM id="modVibrato" value="45"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

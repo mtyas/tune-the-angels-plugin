@@ -1,3 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<TuneTheAngelsPreset name="Heavenly Choir" category="Choir" author="Matthew Tyas" comment="The web app's tuned choir: lowest note on Balthazar, highest on Seraphina.">
+<TuneTheAngelsPreset name="Heavenly Choir" category="Choir" author="Matthew Tyas" comment="The tuned choir: your lowest note goes to Balthazar, your highest to Seraphina. Play harder for a fuller, brighter sound.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="velSens" value="0.7"/>
+  <PARAM id="modVibrato" value="50"/>
+  <PARAM id="quality" value="2"/>
 </TuneTheAngelsPreset>

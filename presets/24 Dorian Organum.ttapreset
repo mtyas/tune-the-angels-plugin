@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Dorian Organum" category="Pad" author="Matthew Tyas" comment="Auto harmony: one key becomes a medieval fourth and octave, in Dorian.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="harmony" value="4"/>
+  <PARAM id="harmonyScale" value="3"/>
+  <PARAM id="harmonyKey" value="2"/>
+  <PARAM id="reverbLevel" value="9"/>
+  <PARAM id="reverbMix" value="1.3"/>
+  <PARAM id="glide" value="200"/>
+  <PARAM id="velSens" value="0.7"/>
+  <PARAM id="modVibrato" value="25"/>
+  <PARAM id="a1_vowel" value="0.38"/>
+  <PARAM id="a2_vowel" value="0.38"/>
+  <PARAM id="a3_vowel" value="0.38"/>
+  <PARAM id="a4_vowel" value="0.38"/>
+  <PARAM id="a1_female" value="0.1"/>
+  <PARAM id="a2_female" value="0.1"/>
+  <PARAM id="a3_female" value="0.1"/>
+  <PARAM id="a4_female" value="0.1"/>
+  <PARAM id="a1_child" value="0"/>
+  <PARAM id="a2_child" value="0"/>
+  <PARAM id="a3_child" value="0"/>
+  <PARAM id="a4_child" value="0"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

@@ -39,11 +39,20 @@ public:
 
     bool save (const juce::String& name, const juce::String& category, const juce::String& author, const juce::String& comment);
     bool remove (int index);
+    bool rename (int index, const juce::String& newName);
     bool importFile (const juce::File&);
     bool exportCurrent (const juce::File&) const;
 
     bool isFavourite (const PresetInfo&) const;
     void toggleFavourite (const PresetInfo&);
+
+    // What the browser shows. The previous, next and random buttons stay within it
+    static constexpr const char *everything = "", *favouriteOnes = "*favourites", *lastUsed = "*last", *ownOnes = "*own";
+    bool isIn (const PresetInfo&, const juce::String& group) const;
+    std::vector<int> listed (const juce::String& group) const; // the last used ones in that order
+    const juce::String& group() const noexcept { return shownGroup; }
+    void setGroup (const juce::String& g) { shownGroup = g; }
+    bool loadRandom();
 
     // A/B
     void storeAB (bool slotB);
@@ -66,7 +75,8 @@ private:
     int current = -1;
     juce::String currentKey;
     bool dirty = false;
-    juce::StringArray favourites;
+    juce::StringArray favourites, recent;
+    juce::String shownGroup;
     juce::ValueTree slotA, slotB;
     bool slotIsB = false;
     bool applying = false;

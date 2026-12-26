@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Caro Mio Ben" category="Solo" author="Matthew Tyas" comment="The alto sings Italian, near you, with a slow vibrato you deepen with the wheel.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="alloc" value="3"/>
+  <PARAM id="reverbLevel" value="1"/>
+  <PARAM id="reverbMix" value="0.8"/>
+  <PARAM id="shimmer" value="0.2"/>
+  <PARAM id="glide" value="170"/>
+  <PARAM id="vibrato" value="30"/>
+  <PARAM id="modVibrato" value="85"/>
+  <PARAM id="velSens" value="0.95"/>
+  <PARAM id="brilliance" value="5200"/>
+  <PARAM id="a3_pan" value="0"/>
+  <PARAM id="a1_on" value="0"/>
+  <PARAM id="a2_on" value="0"/>
+  <PARAM id="a3_on" value="1"/>
+  <PARAM id="a4_on" value="0"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Ca-ro mio ben, cre-di-mi al-men" lang="6"/>
+</TuneTheAngelsPreset>

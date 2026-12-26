@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="One-Finger Hymn" category="Choir" author="Matthew Tyas" comment="Auto harmony: play the tune with one finger and the other three sing the hymn. Set the key on the Play page (now C major).">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="harmony" value="6"/>
+  <PARAM id="harmonyKey" value="0"/>
+  <PARAM id="harmonyScale" value="0"/>
+  <PARAM id="reverbLevel" value="5"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="modVibrato" value="45"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Praise to the Lord, the Al-migh-ty&#10;the King of cre-a-tion"/>
+</TuneTheAngelsPreset>

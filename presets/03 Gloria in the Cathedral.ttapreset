@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Gloria in the Cathedral" category="Choir" author="Matthew Tyas" comment="Big stone hall, slow glides, Latin words.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="modVibrato" value="45"/>
+  <PARAM id="reverbLevel" value="9"/>
+  <PARAM id="reverbMix" value="1.25"/>
+  <PARAM id="glide" value="180"/>
+  <PARAM id="vibrato" value="40"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Glo - - - ri-a in ex-cel-sis De - o&#10;Et in ter-ra pax ho-mi-ni-bus" lang="5"/>
+</TuneTheAngelsPreset>

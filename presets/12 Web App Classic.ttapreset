@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Web App Classic" category="Choir" author="Matthew Tyas" comment="The original sound: voices at 30.5 kHz and the same loudness however hard you play.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="quality" value="0"/>
+  <PARAM id="velSens" value="0"/>
+  <PARAM id="modVibrato" value="40"/>
+</TuneTheAngelsPreset>

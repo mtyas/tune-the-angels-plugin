@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Northern Mist" category="Pad" author="Matthew Tyas" comment="Breath more than voice: children far away, almost wind.">
+  <PARAM id="masterVol" value="1.05"/>
+  <PARAM id="mode" value="0"/>
+  <PARAM id="reverbLevel" value="6"/>
+  <PARAM id="reverbMix" value="1.7"/>
+  <PARAM id="shimmer" value="1.9"/>
+  <PARAM id="ensemble" value="0.3"/>
+  <PARAM id="glide" value="400"/>
+  <PARAM id="velSens" value="0.6"/>
+  <PARAM id="modVibrato" value="30"/>
+  <PARAM id="brilliance" value="5500"/>
+  <PARAM id="a1_breath" value="0.88"/>
+  <PARAM id="a2_breath" value="0.88"/>
+  <PARAM id="a3_breath" value="0.88"/>
+  <PARAM id="a4_breath" value="0.88"/>
+  <PARAM id="a1_purity" value="0.4"/>
+  <PARAM id="a2_purity" value="0.4"/>
+  <PARAM id="a3_purity" value="0.4"/>
+  <PARAM id="a4_purity" value="0.4"/>
+  <PARAM id="a1_child" value="0.6"/>
+  <PARAM id="a2_child" value="0.6"/>
+  <PARAM id="a3_child" value="0.6"/>
+  <PARAM id="a4_child" value="0.6"/>
+  <PARAM id="a1_female" value="0.7"/>
+  <PARAM id="a2_female" value="0.7"/>
+  <PARAM id="a3_female" value="0.7"/>
+  <PARAM id="a4_female" value="0.7"/>
+  <PARAM id="a1_vowel" value="0.35"/>
+  <PARAM id="a2_vowel" value="0.35"/>
+  <PARAM id="a3_vowel" value="0.35"/>
+  <PARAM id="a4_vowel" value="0.35"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

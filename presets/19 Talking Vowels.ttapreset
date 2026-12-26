@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Talking Vowels" category="Lead" author="Matthew Tyas" comment="Slide a finger on an MPE controller, or automate the four vowels: the lead goes from Ooh to Ee.">
+  <PARAM id="masterVol" value="0.6"/>
+  <PARAM id="mode" value="0"/>
+  <PARAM id="alloc" value="5"/>
+  <PARAM id="glide" value="60"/>
+  <PARAM id="slideTarget" value="0"/>
+  <PARAM id="slideAmt" value="1"/>
+  <PARAM id="pressureAmt" value="0.9"/>
+  <PARAM id="modVibrato" value="60"/>
+  <PARAM id="velSens" value="0.7"/>
+  <PARAM id="reverbLevel" value="2"/>
+  <PARAM id="shimmer" value="0.3"/>
+  <PARAM id="a1_vowel" value="0.3"/>
+  <PARAM id="a2_vowel" value="0.3"/>
+  <PARAM id="a3_vowel" value="0.3"/>
+  <PARAM id="a4_vowel" value="0.3"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

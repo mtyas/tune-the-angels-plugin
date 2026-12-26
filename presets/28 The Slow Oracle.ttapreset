@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="The Slow Oracle" category="Speech" author="Matthew Tyas" comment="Very low, very slow. The wheel makes the voice tremble.">
+  <PARAM id="mode" value="2"/>
+  <PARAM id="alloc" value="5"/>
+  <PARAM id="transpose" value="-7"/>
+  <PARAM id="speechRate" value="0.62"/>
+  <PARAM id="modVibrato" value="100"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="reverbLevel" value="11"/>
+  <PARAM id="reverbMix" value="1.2"/>
+  <PARAM id="brilliance" value="2600"/>
+  <PARAM id="a1_detune" value="-30"/>
+  <PARAM id="a2_detune" value="-10"/>
+  <PARAM id="a3_detune" value="12"/>
+  <PARAM id="a4_detune" value="30"/>
+  <PARAM id="a1_female" value="0"/>
+  <PARAM id="a2_female" value="0"/>
+  <PARAM id="a3_female" value="0"/>
+  <PARAM id="a4_female" value="0"/>
+  <PARAM id="a1_child" value="0"/>
+  <PARAM id="a2_child" value="0"/>
+  <PARAM id="a3_child" value="0"/>
+  <PARAM id="a4_child" value="0"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT speech="The stone remembers&#10;The river does not wait&#10;What was sung will return"/>
+</TuneTheAngelsPreset>

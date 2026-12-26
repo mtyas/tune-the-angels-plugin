@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Whisper to Fortissimo" category="Choir" author="Matthew Tyas" comment="The widest dynamics: a light touch is a distant murmur, a hard one the whole choir in full voice. The wheel adds vibrato.">
+  <PARAM id="masterVol" value="1.15"/>
+  <PARAM id="mode" value="0"/>
+  <PARAM id="velSens" value="1"/>
+  <PARAM id="modVibrato" value="70"/>
+  <PARAM id="reverbLevel" value="5"/>
+  <PARAM id="reverbMix" value="1.1"/>
+  <PARAM id="comp" value="0"/>
+  <PARAM id="a1_vowel" value="0.42"/>
+  <PARAM id="a2_vowel" value="0.5"/>
+  <PARAM id="a3_vowel" value="0.52"/>
+  <PARAM id="a4_vowel" value="0.58"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

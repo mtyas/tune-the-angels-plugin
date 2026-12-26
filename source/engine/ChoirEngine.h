@@ -50,7 +50,9 @@ struct StageSnapshot
     bool fun = false, backingActive = false;
     bool mpe = false;          // MPE is in effect
     int mpeLower = 0, mpeUpper = 0; // member channels per zone
-    float cpu = 0, compGr = 0, peakL = 0, peakR = 0;
+    float cpu = 0;     // time spent computing, as a share of the whole computer
+    float cpuCore = 0; // the same, as a share of one core
+    float compGr = 0, peakL = 0, peakR = 0;
     double internalRate = 0;
 };
 
@@ -122,13 +124,14 @@ private:
 
     struct AEv
     {
-        enum Type : uint8_t { On, Off, Retarget, Bend, Expr, AllOff };
+        enum Type : uint8_t { On, Off, Retarget, Bend, Expr, AllOff, Touch };
         int offset = 0;
         Type type = On;
         bool flag = false; // On: legato, Off: next is melisma, AllOff: hard
         int syllable = -1;
         double midi = 0, from = 0, value = 0;
         float velocity = 0, gate = 1, press = 1, bright = 0, vib = 0;
+        float level = 1, treble = 1; // On, Touch: what the velocity does to loudness and brightness
     };
     static constexpr int kMaxEvents = 256;
 
@@ -174,6 +177,10 @@ private:
         float frozenExpr = 1;
         float slide = 0, slideSmoothed = 0; // CC74, -1..1 around the centre
         float wheel = 0, pressure = 0;      // as last sent to the core, for the display
+        Smoothed touch, treble;             // the key's velocity: loudness, and level of the highs
+        float trebleState = 0;
+        double bendRatio = 1, waveDepth = 0, waveDepthTarget = 0, wavePhase = 0; // the wheel's vibrato on speech
+        double busy = 0;                    // seconds spent on the last chunk
         Biquad hp, body, deHarsh, lp;
         Smoothed gain;
         std::vector<float> buf;
@@ -228,6 +235,8 @@ private:
     uint32_t celebrations = 0;
     int celebrationHarmony = -1, celebrationRoot = 0;
     float cpuLoad = 0;
+    double poolSeconds = 0, jobSeconds = 0;
+    float trebleCoef = 0.1f;
     Seqlock<StageSnapshot> snapshot;
     StageSnapshot snap;
 

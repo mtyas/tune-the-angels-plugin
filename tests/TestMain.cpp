@@ -1,4 +1,6 @@
 // Unit tests for the real-time logic that has no audio dependency: voice allocation and harmony detection.
+#include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -10,6 +12,7 @@
 #include "engine/Phonetics.h"
 #include "engine/SongFollower.h"
 #include "engine/VoiceAllocator.h"
+#include "engine/WorkerPool.h"
 
 using namespace tta;
 
@@ -492,8 +495,30 @@ static void testHarmonizer()
     CHECK (good); // in range, below the melody, in order, no part missing
 }
 
+// Blocks that follow each other faster than the helpers wake: every job runs once, and the wake-ups don't pile up
+static void testWorkerPool()
+{
+    std::printf ("worker pool\n");
+    constexpr int kRuns = 100000, kJobs = 4;
+    std::array<std::atomic<int>, kJobs> ran {};
+    int most = 0;
+    {
+        WorkerPool pool (3);
+        for (int i = 0; i < kRuns; ++i)
+        {
+            pool.run ([] (void* c, int job) { (*static_cast<decltype (ran)*> (c))[(size_t) job].fetch_add (1); }, &ran, kJobs, true);
+            most = std::max (most, pool.pendingWakes());
+        }
+        CHECK (most <= pool.helperCount());
+    }
+    for (auto& r : ran)
+        CHECK (r.load() == kRuns);
+}
+
 int main()
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // if it crashes, what it said is not lost
+    testWorkerPool();
     testChoirOrder();
     testRoundRobin();
     testSequentialAndSteal();

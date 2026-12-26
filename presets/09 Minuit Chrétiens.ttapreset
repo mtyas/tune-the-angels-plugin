@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Minuit Chrétiens" category="Choir" author="Matthew Tyas" comment="Sung in French, broad and theatrical.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="velSens" value="0.9"/>
+  <PARAM id="reverbLevel" value="6"/>
+  <PARAM id="vibrato" value="55"/>
+  <PARAM id="modVibrato" value="60"/>
+  <PARAM id="brilliance" value="4800"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Mi-nuit, chré-tiens&#10;c&#x27;est l&#x27;heure so-len-nelle" lang="2"/>
+</TuneTheAngelsPreset>

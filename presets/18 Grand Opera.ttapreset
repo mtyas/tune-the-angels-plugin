@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Grand Opera" category="Lead" author="Matthew Tyas" comment="Four big voices in unison, wide vibrato, more with the wheel.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="alloc" value="5"/>
+  <PARAM id="glide" value="90"/>
+  <PARAM id="modVibrato" value="100"/>
+  <PARAM id="velSens" value="0.9"/>
+  <PARAM id="reverbLevel" value="4"/>
+  <PARAM id="brilliance" value="6200"/>
+  <PARAM id="silk" value="0"/>
+  <PARAM id="warmth" value="1.5"/>
+  <PARAM id="a1_detune" value="-9"/>
+  <PARAM id="a2_detune" value="-3"/>
+  <PARAM id="a3_detune" value="4"/>
+  <PARAM id="a4_detune" value="10"/>
+  <PARAM id="a1_octave" value="-1"/>
+  <PARAM id="a2_octave" value="0"/>
+  <PARAM id="a3_octave" value="0"/>
+  <PARAM id="a4_octave" value="0"/>
+  <PARAM id="a1_vowel" value="0.6"/>
+  <PARAM id="a2_vowel" value="0.6"/>
+  <PARAM id="a3_vowel" value="0.6"/>
+  <PARAM id="a4_vowel" value="0.6"/>
+  <PARAM id="a1_grace" value="0.45"/>
+  <PARAM id="a2_grace" value="0.45"/>
+  <PARAM id="a3_grace" value="0.45"/>
+  <PARAM id="a4_grace" value="0.45"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

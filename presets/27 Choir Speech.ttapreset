@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Choir Speech" category="Speech" author="Matthew Tyas" comment="All four say the line together.">
+  <PARAM id="masterVol" value="1.1"/>
+  <PARAM id="mode" value="2"/>
+  <PARAM id="alloc" value="5"/>
+  <PARAM id="reverbLevel" value="6"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="a1_detune" value="-20"/>
+  <PARAM id="a2_detune" value="-7"/>
+  <PARAM id="a3_detune" value="9"/>
+  <PARAM id="a4_detune" value="22"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT speech="We are the four angels&#10;Tune us, and we shall sing&#10;In heaven and on earth"/>
+</TuneTheAngelsPreset>

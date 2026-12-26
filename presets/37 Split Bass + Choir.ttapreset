@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<TuneTheAngelsPreset name="Split: Bass + Choir" category="Experimental" author="Matthew Tyas" comment="Key split: Balthazar answers keys below C4, the three upper angels share the keys above.">
+<TuneTheAngelsPreset name="Split: Bass + Choir" category="Experimental" author="Matthew Tyas" comment="Balthazar answers the keys below C4, the three upper angels share the keys above.">
   <PARAM id="mode" value="1"/>
   <PARAM id="alloc" value="7"/>
+  <PARAM id="velSens" value="0.75"/>
+  <PARAM id="modVibrato" value="45"/>
   <PARAM id="a1_low" value="21"/>
   <PARAM id="a2_low" value="60"/>
   <PARAM id="a3_low" value="60"/>
@@ -10,4 +12,5 @@
   <PARAM id="a2_high" value="108"/>
   <PARAM id="a3_high" value="108"/>
   <PARAM id="a4_high" value="108"/>
+  <PARAM id="quality" value="2"/>
 </TuneTheAngelsPreset>
