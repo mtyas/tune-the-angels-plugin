@@ -3,6 +3,16 @@
 #include "../engine/TextBank.h"
 #include "../Params.h"
 
+/** Moves a file to the bin. On Linux, JUCE does so only if there is a bin, and an account that never threw anything away has none yet */
+static bool moveToBin(const juce::File& file)
+{
+   #if JUCE_LINUX
+    if (! juce::File("~/.Trash").isDirectory())
+        juce::File("~/.local/share/Trash/files").createDirectory();
+   #endif
+    return file.moveToTrash();
+}
+
 namespace tta
 {
 namespace
@@ -244,7 +254,7 @@ bool PresetManager::remove (int index)
 {
     if (index < 0 || index >= (int) list.size() || list[(size_t) index].factory)
         return false;
-    const bool ok = list[(size_t) index].file.moveToTrash();
+    const bool ok = moveToBin(list[(size_t) index].file);
     rescan();
     return ok;
 }
