@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Ooh Pad" category="Pad" author="Matthew Tyas" comment="Round, dark Ooh.">
+  <PARAM id="mode" value="0"/>
+  <PARAM id="reverbLevel" value="8"/>
+  <PARAM id="reverbMix" value="1.2"/>
+  <PARAM id="ensemble" value="0.2"/>
+  <PARAM id="glide" value="250"/>
+  <PARAM id="velSens" value="0.7"/>
+  <PARAM id="modVibrato" value="40"/>
+  <PARAM id="brilliance" value="2600"/>
+  <PARAM id="a1_vowel" value="0.21"/>
+  <PARAM id="a2_vowel" value="0.21"/>
+  <PARAM id="a3_vowel" value="0.21"/>
+  <PARAM id="a4_vowel" value="0.21"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

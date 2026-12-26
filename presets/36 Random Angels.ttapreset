@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Random Angels" category="Experimental" author="Matthew Tyas" comment="You never know who will answer.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="alloc" value="8"/>
+  <PARAM id="lyricAdvance" value="1"/>
+  <PARAM id="velSens" value="0.85"/>
+  <PARAM id="width" value="1.5"/>
+  <PARAM id="reverbLevel" value="3"/>
+  <PARAM id="modVibrato" value="50"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

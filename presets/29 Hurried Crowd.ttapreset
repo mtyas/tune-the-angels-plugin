@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Hurried Crowd" category="Speech" author="Matthew Tyas" comment="Quick, breathy, a different angel each time, around you.">
+  <PARAM id="masterVol" value="1.15"/>
+  <PARAM id="mode" value="2"/>
+  <PARAM id="alloc" value="8"/>
+  <PARAM id="speechRate" value="1.6"/>
+  <PARAM id="velSens" value="0.9"/>
+  <PARAM id="reverbLevel" value="2"/>
+  <PARAM id="reverbMix" value="0.7"/>
+  <PARAM id="shimmer" value="0"/>
+  <PARAM id="width" value="1.5"/>
+  <PARAM id="brilliance" value="6000"/>
+  <PARAM id="a1_breath" value="0.85"/>
+  <PARAM id="a2_breath" value="0.85"/>
+  <PARAM id="a3_breath" value="0.85"/>
+  <PARAM id="a4_breath" value="0.85"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT speech="Did you hear it?&#10;They are coming&#10;Over the hill, look&#10;Hurry, hurry&#10;Not a word"/>
+</TuneTheAngelsPreset>

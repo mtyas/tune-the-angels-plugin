@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Four Channels" category="Experimental" author="Matthew Tyas" comment="Each angel listens to its own MIDI channel, 1 to 4.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="alloc" value="6"/>
+  <PARAM id="velSens" value="0.75"/>
+  <PARAM id="modVibrato" value="45"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

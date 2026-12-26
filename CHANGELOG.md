@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Velocity now matters**: a harder touch is louder and brighter in all three voice modes. Until now it changed the level by barely 1 dB. *Velocity* on the Play page sets how much; at 0 nothing changes. **Songs you already have will follow the velocity of their notes** if that setting is up (it is at 70% by default).
+- **Fixed:** the mod wheel added vibrato to vowels only. It now also works on lyrics and speech.
+- **Voice quality has a third choice, 48 kHz**, which is the new default. Saved songs keep the quality they had.
+- **The CPU figure** now counts only time spent computing, as a share of the whole computer. It used to count waiting too, against a single core.
+- **38 new factory presets** in place of the 21 old ones, with auto harmony, languages, speech, solos and expressive leads. All but *Web App Classic* use the 48 kHz voice.
+- **Fixed:** Undo straight after a change could take back the change before it.
+- **Fixed: two ways the plugin could crash.** On Windows, when the computer was too busy for its helper threads to keep up; and on any system, when the reverb's space changed while playing.
+
 ## 1.1.0 — 2026-12-25
 
 - **New interface**: calmer colours, the same layout at every window size (everything grows with the window), and pictures you can take hold of:

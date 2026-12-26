@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Tessitura Choir" category="Choir" author="Matthew Tyas" comment="Every note goes to the free angel whose range suits it best.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="alloc" value="4"/>
+  <PARAM id="velSens" value="0.7"/>
+  <PARAM id="modVibrato" value="45"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

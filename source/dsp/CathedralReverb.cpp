@@ -87,8 +87,8 @@ juce::AudioBuffer<float> buildCathedralIR (const ReverbStage& info, double fs)
     return buffer;
 }
 
-// Builds impulse responses away from the audio thread and hands them to the convolution,
-// which crossfades to the new space by itself.
+// Builds impulse responses away from the audio thread, which loads them into the convolution;
+// that crossfades to the new space by itself.
 class CathedralReverb::Loader : public juce::Thread
 {
 public:
@@ -99,17 +99,18 @@ public:
 
     void run() override
     {
+        int built = owner.appliedLevel.load();
         while (! threadShouldExit())
         {
             const int want = owner.requestedLevel.load();
-            if (want >= 0 && want != owner.appliedLevel.load())
+            if (want >= 0 && want != built)
             {
                 auto ir = buildCathedralIR (reverbStage (want), owner.sr);
                 if (threadShouldExit())
                     return;
-                owner.conv.loadImpulseResponse (std::move (ir), owner.sr, juce::dsp::Convolution::Stereo::yes,
-                                                juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
-                owner.appliedLevel.store (want);
+                owner.handover.offer (std::move (ir), owner.sr, juce::dsp::Convolution::Stereo::yes,
+                                      juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no, want);
+                built = want;
                 continue;
             }
             wait (200);
@@ -126,6 +127,7 @@ CathedralReverb::~CathedralReverb() { loader.reset(); }
 void CathedralReverb::prepare (double sampleRate, int maxBlock)
 {
     loader.reset();
+    handover.clear(); // it was built for the old sample rate
     sr = sampleRate;
     conv.prepare ({ sampleRate, (juce::uint32) maxBlock, 2 });
     wet.setSize (2, maxBlock);
@@ -193,6 +195,9 @@ void CathedralReverb::setTargets (int newLevel, float mix, float shimmer, float 
 
 void CathedralReverb::process (float* L, float* R, int n) noexcept
 {
+    if (const int loaded = handover.loadInto (conv); loaded >= 0)
+        appliedLevel = loaded;
+
     auto* wl = wet.getWritePointer (0);
     auto* wr = wet.getWritePointer (1);
     const double incL = 2.0 * juce::MathConstants<double>::pi * 0.27 / sr;

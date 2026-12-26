@@ -5,6 +5,7 @@
 
 #include <juce_dsp/juce_dsp.h>
 #include "Biquad.h"
+#include "ImpulseHandover.h"
 #include "../Common.h"
 
 namespace tta
@@ -41,6 +42,7 @@ private:
     class Loader;
     std::unique_ptr<Loader> loader;
     juce::dsp::Convolution conv { juce::dsp::Convolution::NonUniform { 1024 } };
+    ImpulseHandover handover;
 
     double sr = 48000;
     std::atomic<int> requestedLevel { -1 }, appliedLevel { -1 };

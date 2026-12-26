@@ -23,7 +23,7 @@ WorkerPool::~WorkerPool()
 
 bool WorkerPool::grabAndRun() noexcept
 {
-    const int i = next.fetch_add (1, std::memory_order_acq_rel);
+    const int i = next.fetch_add (1);
     if (i >= count.load (std::memory_order_acquire))
         return false;
     job.load (std::memory_order_acquire) (context.load (std::memory_order_acquire), i);
@@ -39,6 +39,7 @@ void WorkerPool::workerLoop()
     while (true)
     {
         wake.acquire();
+        pending.fetch_sub (1); // before looking for work: see run()
         if (quit.load())
             return;
         while (grabAndRun())
@@ -62,10 +63,16 @@ void WorkerPool::run (Job j, void* ctx, int n, bool parallel) noexcept
     context.store (ctx, std::memory_order_release);
     done.store (0, std::memory_order_release);
     count.store (n, std::memory_order_release);
-    next.store (0, std::memory_order_release);
+    next.store (0);
 
-    const int helpers = std::min ((int) threads.size(), n - 1);
-    wake.release (helpers);
+    // Helpers that are slow to wake still have a wake-up waiting, and will find this work. Adding more each time
+    // would pile them up: beyond the semaphore's limit, Windows ends the whole program.
+    const int missing = std::min ((int) threads.size(), n - 1) - pending.load();
+    if (missing > 0)
+    {
+        pending.fetch_add (missing);
+        wake.release (missing);
+    }
 
     while (grabAndRun())
     {

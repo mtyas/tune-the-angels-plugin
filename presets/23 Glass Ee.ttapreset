@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Glass Ee" category="Pad" author="Matthew Tyas" comment="Narrow, bright Ee on an icy hall. Good above a dark bass.">
+  <PARAM id="masterVol" value="1.05"/>
+  <PARAM id="mode" value="0"/>
+  <PARAM id="reverbLevel" value="5"/>
+  <PARAM id="reverbMix" value="1.2"/>
+  <PARAM id="shimmer" value="1.2"/>
+  <PARAM id="ensemble" value="0.1"/>
+  <PARAM id="glide" value="120"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="modVibrato" value="35"/>
+  <PARAM id="brilliance" value="7500"/>
+  <PARAM id="silk" value="1"/>
+  <PARAM id="width" value="1.4"/>
+  <PARAM id="a1_vowel" value="0.87"/>
+  <PARAM id="a2_vowel" value="0.87"/>
+  <PARAM id="a3_vowel" value="0.87"/>
+  <PARAM id="a4_vowel" value="0.87"/>
+  <PARAM id="a1_purity" value="0.84"/>
+  <PARAM id="a2_purity" value="0.84"/>
+  <PARAM id="a3_purity" value="0.84"/>
+  <PARAM id="a4_purity" value="0.84"/>
+  <PARAM id="a1_breath" value="0.45"/>
+  <PARAM id="a2_breath" value="0.45"/>
+  <PARAM id="a3_breath" value="0.45"/>
+  <PARAM id="a4_breath" value="0.45"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

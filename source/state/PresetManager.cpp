@@ -3,6 +3,16 @@
 #include "../engine/TextBank.h"
 #include "../Params.h"
 
+/** Moves a file to the bin. On Linux, JUCE does so only if there is a bin, and an account that never threw anything away has none yet */
+static bool moveToBin(const juce::File& file)
+{
+   #if JUCE_LINUX
+    if (! juce::File("~/.Trash").isDirectory())
+        juce::File("~/.local/share/Trash/files").createDirectory();
+   #endif
+    return file.moveToTrash();
+}
+
 namespace tta
 {
 namespace
@@ -173,16 +183,28 @@ bool PresetManager::load (int index)
         return false;
     current = index;
     currentKey = list[(size_t) index].key();
+    if (shownGroup != lastUsed) // else the list would change under the player's hands
+    {
+        recent.removeString (currentKey);
+        recent.insert (0, currentKey);
+        recent.removeRange (20, recent.size());
+        saveFavourites();
+    }
     applySound (tree, "Load preset " + list[(size_t) index].name);
     return true;
 }
 
 void PresetManager::step (int delta)
 {
-    if (list.empty())
+    auto shown = listed (shownGroup);
+    if (shown.empty())
+        shown = listed (everything);
+    if (shown.empty())
         return;
-    const int n = (int) list.size();
-    load (((current < 0 ? (delta > 0 ? -1 : 0) : current) + delta + n) % n);
+    const int n = (int) shown.size();
+    const auto found = std::find (shown.begin(), shown.end(), current);
+    const int at = found == shown.end() ? (delta > 0 ? -1 : 0) : (int) (found - shown.begin());
+    load (shown[(size_t) ((at + delta + n) % n)]);
 }
 
 bool PresetManager::loadProgram (int program)
@@ -232,9 +254,72 @@ bool PresetManager::remove (int index)
 {
     if (index < 0 || index >= (int) list.size() || list[(size_t) index].factory)
         return false;
-    const bool ok = list[(size_t) index].file.moveToTrash();
+    const bool ok = moveToBin(list[(size_t) index].file);
     rescan();
     return ok;
+}
+
+bool PresetManager::rename (int index, const juce::String& newName)
+{
+    const auto name = newName.trim();
+    const auto safe = juce::File::createLegalFileName (name);
+    if (index < 0 || index >= (int) list.size() || list[(size_t) index].factory || safe.isEmpty())
+        return false;
+    const auto old = list[(size_t) index];
+    const auto target = old.file.getSiblingFile (safe + ".ttapreset");
+    if (target != old.file && target.existsAsFile())
+        return false;
+    auto xml = juce::parseXML (old.file);
+    if (xml == nullptr)
+        return false;
+    xml->setAttribute ("name", name);
+    if (! xml->writeTo (target))
+        return false;
+    if (target != old.file)
+        old.file.deleteFile();
+    const auto key = "user:" + name;
+    for (auto* keys : { &favourites, &recent })
+        if (const int i = keys->indexOf (old.key()); i >= 0)
+            keys->set (i, key);
+    if (currentKey == old.key())
+        currentKey = key;
+    saveFavourites();
+    rescan();
+    return true;
+}
+
+bool PresetManager::isIn (const PresetInfo& p, const juce::String& g) const
+{
+    if (g == everything)
+        return true;
+    if (g == favouriteOnes)
+        return isFavourite (p);
+    if (g == lastUsed)
+        return recent.contains (p.key());
+    if (g == ownOnes)
+        return ! p.factory;
+    return p.category == g;
+}
+
+std::vector<int> PresetManager::listed (const juce::String& g) const
+{
+    std::vector<int> found;
+    for (size_t i = 0; i < list.size(); ++i)
+        if (isIn (list[i], g))
+            found.push_back ((int) i);
+    if (g == lastUsed)
+        std::sort (found.begin(), found.end(), [this] (int a, int b) { return recent.indexOf (list[(size_t) a].key()) < recent.indexOf (list[(size_t) b].key()); });
+    return found;
+}
+
+bool PresetManager::loadRandom()
+{
+    auto shown = listed (shownGroup);
+    if (shown.empty())
+        shown = listed (everything);
+    if (shown.size() > 1)
+        shown.erase (std::remove (shown.begin(), shown.end(), current), shown.end());
+    return ! shown.empty() && load (shown[(size_t) juce::Random::getSystemRandom().nextInt ((int) shown.size())]);
 }
 
 bool PresetManager::importFile (const juce::File& f)
@@ -259,9 +344,23 @@ bool PresetManager::exportCurrent (const juce::File& f) const
 // ------------------------------------------------------------------ favourites
 
 static juce::File favouritesFile() { return PresetManager::userFolder().getSiblingFile ("favourites.txt"); }
+static juce::File recentFile() { return PresetManager::userFolder().getSiblingFile ("last used.txt"); }
 
-void PresetManager::loadFavourites() { favourites.addLines (favouritesFile().loadFileAsString()); favourites.removeEmptyStrings(); }
-void PresetManager::saveFavourites() const { favouritesFile().replaceWithText (favourites.joinIntoString ("\n")); }
+void PresetManager::loadFavourites()
+{
+    favourites.addLines (favouritesFile().loadFileAsString());
+    favourites.removeEmptyStrings();
+    recent.addLines (recentFile().loadFileAsString());
+    recent.removeEmptyStrings();
+}
+
+void PresetManager::saveFavourites() const
+{
+    for (const auto& [file, keys] : { std::pair { favouritesFile(), &favourites }, std::pair { recentFile(), &recent } })
+        if (const auto text = keys->joinIntoString ("\n"); file.loadFileAsString() != text)
+            file.replaceWithText (text);
+}
+
 bool PresetManager::isFavourite (const PresetInfo& p) const { return favourites.contains (p.key()); }
 
 void PresetManager::toggleFavourite (const PresetInfo& p)

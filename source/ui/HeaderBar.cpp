@@ -9,18 +9,25 @@ PresetBrowser::PresetBrowser (Ui& u) : ui (u)
     search.setTextToShowWhenEmpty ("Search presets...", Colours::textDim);
     search.onTextChange = [this] { rebuild(); };
     addAndMakeVisible (search);
-    category.addItem ("All categories", 1);
-    category.addItemList (PresetManager::categories(), 2);
-    category.setSelectedId (1, juce::dontSendNotification);
-    category.onChange = [this] { rebuild(); };
-    addAndMakeVisible (category);
-    favsOnly.onClick = [this] { rebuild(); };
-    addAndMakeVisible (favsOnly);
+    groups.rows = { { PresetManager::everything, "All presets" }, { PresetManager::favouriteOnes, "Favourites" }, { PresetManager::lastUsed, "Last used" }, { PresetManager::ownOnes, "Your presets" } };
+    for (const auto& c : PresetManager::categories())
+        if (c != "User")
+            groups.rows.push_back ({ c, c });
+    groupList.setModel (&groups);
+    groupList.setRowHeight (28);
+    groupList.setColour (juce::ListBox::backgroundColourId, Colours::panel);
+    for (size_t i = 0; i < groups.rows.size(); ++i)
+        if (groups.rows[i].first == ui.proc.presets.group())
+            groupList.selectRow ((int) i, true, true);
+    addAndMakeVisible (groupList);
+    random.onClick = [this] { ui.proc.presets.loadRandom(); };
+    random.setTooltip ("Loads any other preset of the group on the left");
+    renameBtn.onClick = [this] { askForName(); };
     list.setModel (this);
     list.setRowHeight (30);
     list.setColour (juce::ListBox::backgroundColourId, Colours::panel);
     addAndMakeVisible (list);
-    for (auto* b : { &close, &del, &folder, &importBtn, &exportBtn })
+    for (auto* b : { &close, &random, &renameBtn, &del, &folder, &importBtn, &exportBtn })
         addAndMakeVisible (b);
     close.onClick = [this] {
         if (onClose)
@@ -62,26 +69,81 @@ PresetBrowser::~PresetBrowser() { ui.proc.presets.removeChangeListener (this); }
 
 void PresetBrowser::rebuild()
 {
+    const juce::ScopedValueSetter<bool> guard (rebuilding, true);
     shown.clear();
     const auto& all = ui.proc.presets.presets();
     const auto q = search.getText().trim();
-    const auto cat = category.getSelectedId() > 1 ? category.getText() : juce::String();
-    for (size_t i = 0; i < all.size(); ++i)
+    for (const int i : ui.proc.presets.listed (ui.proc.presets.group()))
     {
-        const auto& p = all[i];
-        if (q.isNotEmpty() && ! p.name.containsIgnoreCase (q) && ! p.comment.containsIgnoreCase (q) && ! p.category.containsIgnoreCase (q))
-            continue;
-        if (cat.isNotEmpty() && p.category != cat)
-            continue;
-        if (favsOnly.getToggleState() && ! ui.proc.presets.isFavourite (p))
-            continue;
-        shown.push_back ((int) i);
+        const auto& p = all[(size_t) i];
+        if (q.isEmpty() || p.name.containsIgnoreCase (q) || p.comment.containsIgnoreCase (q) || p.category.containsIgnoreCase (q))
+            shown.push_back (i);
     }
     list.updateContent();
-    for (size_t r = 0; r < shown.size(); ++r)
-        if (shown[r] == ui.proc.presets.currentIndex())
-            list.selectRow ((int) r, true, true);
+    const auto now = std::find (shown.begin(), shown.end(), ui.proc.presets.currentIndex());
+    if (now != shown.end())
+        list.selectRow ((int) (now - shown.begin()), false, true);
+    else
+        list.deselectAllRows();
+    updateButtons();
     repaint();
+}
+
+void PresetBrowser::updateButtons()
+{
+    const int r = list.getSelectedRow();
+    const bool own = r >= 0 && r < (int) shown.size() && ! ui.proc.presets.presets()[(size_t) shown[(size_t) r]].factory;
+    del.setEnabled (own);
+    renameBtn.setEnabled (own);
+}
+
+void PresetBrowser::askForName()
+{
+    const int r = list.getSelectedRow();
+    if (r < 0 || r >= (int) shown.size())
+        return;
+    const int index = shown[(size_t) r];
+    auto* window = new juce::AlertWindow ("Rename preset", {}, juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor ("name", ui.proc.presets.presets()[(size_t) index].name, "Name");
+    window->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    window->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<PresetBrowser> (this), window, index] (int res) {
+                                 if (res == 1 && safe != nullptr && ! safe->ui.proc.presets.rename (index, window->getTextEditorContents ("name")))
+                                     juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Rename preset", "There is already a preset of yours with this name.");
+                             }),
+                             true);
+}
+
+void PresetBrowser::Groups::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
+{
+    if (row < 0 || row >= (int) rows.size())
+        return;
+    const auto& [group, title] = rows[(size_t) row];
+    const int count = (int) browser.ui.proc.presets.listed (group).size();
+    if (selected)
+    {
+        g.setColour (Colours::gold.withAlpha (0.18f));
+        g.fillRoundedRectangle (0.0f, 1.0f, (float) w, (float) h - 2.0f, 5.0f);
+    }
+    if (row == 4)
+    {
+        g.setColour (Colours::line);
+        g.drawHorizontalLine (0, 0.0f, (float) w);
+    }
+    g.setColour (count == 0 ? Colours::textDim.withAlpha (0.6f) : selected ? Colours::gold : Colours::text);
+    g.setFont (juce::FontOptions (15.0f));
+    g.drawText (title, 10, 0, w - 50, h, juce::Justification::centredLeft);
+    g.setColour (Colours::textDim);
+    g.setFont (juce::FontOptions (13.0f));
+    g.drawText (juce::String (count), w - 44, 0, 34, h, juce::Justification::centredRight);
+}
+
+void PresetBrowser::Groups::selectedRowsChanged (int row)
+{
+    if (row < 0 || row >= (int) rows.size() || browser.ui.proc.presets.group() == rows[(size_t) row].first)
+        return;
+    browser.ui.proc.presets.setGroup (rows[(size_t) row].first);
+    browser.rebuild();
 }
 
 void PresetBrowser::paint (juce::Graphics& g)
@@ -115,19 +177,19 @@ void PresetBrowser::resized()
     top.removeFromLeft (110);
     search.setBounds (top.removeFromLeft (260));
     top.removeFromLeft (10);
-    category.setBounds (top.removeFromLeft (180));
-    top.removeFromLeft (10);
-    favsOnly.setBounds (top.removeFromLeft (130));
+    random.setBounds (top.removeFromLeft (100));
     r.removeFromTop (10);
     auto bottom = r.removeFromBottom (32);
     close.setBounds (bottom.removeFromRight (100));
     bottom.removeFromRight (8);
-    for (auto* b : { &del, &folder, &importBtn, &exportBtn })
+    for (auto* b : { &renameBtn, &del, &folder, &importBtn, &exportBtn })
     {
-        b->setBounds (bottom.removeFromLeft (120));
+        b->setBounds (bottom.removeFromLeft (juce::jmin (120, (bottom.getWidth() - 40) / 5 + 40)));
         bottom.removeFromLeft (8);
     }
     r.removeFromBottom (10);
+    groupList.setBounds (r.removeFromLeft (juce::jlimit (130, 190, r.getWidth() / 5)));
+    r.removeFromLeft (12);
     list.setBounds (r);
 }
 
@@ -161,12 +223,26 @@ void PresetBrowser::listBoxItemClicked (int row, const juce::MouseEvent& e)
         ui.proc.presets.toggleFavourite (ui.proc.presets.presets()[(size_t) shown[(size_t) row]]);
 }
 
-void PresetBrowser::listBoxItemDoubleClicked (int row, const juce::MouseEvent&) { returnKeyPressed (row); }
-
-void PresetBrowser::returnKeyPressed (int row)
+/** A click or the up and down keys load a preset while the browser stays open */
+void PresetBrowser::selectedRowsChanged (int row)
 {
-    if (row >= 0 && row < (int) shown.size())
+    updateButtons();
+    if (list.isMouseButtonDown (true) && list.getMouseXYRelative().x < 32)
+        return; // on the star
+    if (! rebuilding && row >= 0 && row < (int) shown.size() && shown[(size_t) row] != ui.proc.presets.currentIndex())
         ui.proc.presets.load (shown[(size_t) row]);
+}
+
+void PresetBrowser::listBoxItemDoubleClicked (int, const juce::MouseEvent& e)
+{
+    if (e.x >= 32 && onClose)
+        onClose();
+}
+
+void PresetBrowser::returnKeyPressed (int)
+{
+    if (onClose)
+        onClose();
 }
 
 // ====================================================================== header
@@ -293,7 +369,10 @@ void HeaderBar::refresh()
     undoBtn.setEnabled (ui.proc.undo.canUndo());
     redoBtn.setEnabled (ui.proc.undo.canRedo());
     const auto rate = ui.snap.internalRate;
-    cpu.setText ("CPU " + juce::String (juce::roundToInt (ui.snap.cpu * 100.0f)) + "%   " + (rate > 0 ? juce::String (rate / 1000.0, 1) + " kHz voice" : juce::String()),
+    const float share = ui.snap.cpu * 100.0f;
+    cpu.setTooltip ("How much of this computer the choir uses, all cores together. That is " + juce::String (juce::roundToInt (ui.snap.cpuCore * 100.0f))
+                    + "% of a single core." + (ui.proc.apvts.getRawParameterValue (pid::multicore)->load() > 0.5f ? " The four angels share it between several cores." : ""));
+    cpu.setText ("CPU " + juce::String (share, share < 9.95f ? 1 : 0) + "%   " + (rate > 0 ? juce::String (rate / 1000.0, 1) + " kHz voice" : juce::String()),
                  juce::dontSendNotification);
 }
 

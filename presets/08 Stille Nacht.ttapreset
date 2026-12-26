@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Stille Nacht" category="Choir" author="Matthew Tyas" comment="Sung in German, softly, in a village church.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="velSens" value="0.9"/>
+  <PARAM id="reverbLevel" value="2"/>
+  <PARAM id="reverbMix" value="1.2"/>
+  <PARAM id="vibrato" value="28"/>
+  <PARAM id="glide" value="150"/>
+  <PARAM id="brilliance" value="3200"/>
+  <PARAM id="modVibrato" value="40"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Stil-le Nacht, hei-li-ge Nacht&#10;Al-les schläft, ein-sam wacht" lang="7"/>
+</TuneTheAngelsPreset>

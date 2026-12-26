@@ -10,6 +10,24 @@ namespace
     constexpr double kLpHz[kAngels] = { 4200, 4700, 5200, 5600 };
     constexpr double kClassicRate = 30500.0;
     constexpr double kDefaultDrive = 0.75;
+    constexpr int kVibratoStep = 64;
+
+    /** What a key's velocity does to the voice; 96 is neutral, and so is no sensitivity */
+    struct Touch
+    {
+        Touch (float velocity, float sensitivity) noexcept
+        {
+            const float v = std::max (velocity, 0.02f) * (127.0f / 96.0f);
+            level = std::pow (v, 1.5f * sensitivity);
+            treble = std::pow (v, 0.7f * sensitivity);
+        }
+        float level, treble;
+    };
+
+    double secondsSince (juce::int64 ticks) noexcept
+    {
+        return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - ticks);
+    }
 
     float val (const std::atomic<float>* a) noexcept { return a->load (std::memory_order_relaxed); }
     bool on (const std::atomic<float>* a) noexcept { return a->load (std::memory_order_relaxed) >= 0.5f; }
@@ -65,7 +83,7 @@ std::unique_ptr<ChoirEngine::AngelSet> ChoirEngine::makeAngelSet (double hostRat
 {
     auto set = std::make_unique<AngelSet>();
     set->hostRate = hostRate;
-    set->internalRate = quality == 1 ? hostRate : kClassicRate;
+    set->internalRate = quality == 0 ? kClassicRate : quality == 1 ? hostRate : 48000.0;
     set->generation = ++msGeneration;
     for (int a = 0; a < kAngels; ++a)
     {
@@ -277,6 +295,14 @@ void ChoirEngine::prepare (double sampleRate, int block)
             b->reset();
         r.gain.prepare (sr, 0.03);
         r.gain.reset (0.0f);
+        r.touch.prepare (sr, 0.006);
+        r.touch.reset (1.0f);
+        r.treble.prepare (sr, 0.006);
+        r.treble.reset (1.0f);
+        r.trebleState = 0;
+        r.bendRatio = 1;
+        r.waveDepth = r.waveDepthTarget = 0;
+        r.wavePhase = 0.21 * a;
         r.sounding = false;
         r.tuneValid = false;
         r.pitchOffset = std::numeric_limits<double>::quiet_NaN();
@@ -284,6 +310,7 @@ void ChoirEngine::prepare (double sampleRate, int block)
         r.polyPress = r.slide = r.slideSmoothed = 0;
         r.bendSemis = 0;
     }
+    trebleCoef = 1.0f - (float) std::exp (-juce::MathConstants<double>::twoPi * 1100.0 / sr);
     mix.setSize (2, maxBlock);
     festiveBuf.assign ((size_t) maxBlock, 0.0f);
     ensLp.set (Biquad::Type::Lowpass, sr, 3800, 1.0);
@@ -659,7 +686,7 @@ void ChoirEngine::pushExpression (int a, int offset) noexcept
         e.press *= 0.82f;
         e.bright -= 0.15f;
     }
-    e.vib = val (p.modVibrato) * r.wheel;
+    e.vib = mode == Mode::Vowel ? val (p.modVibrato) * r.wheel : 0.0f; // see readParams for the other modes
 
     // MPE slide: the vowel in Vowel mode (see readParams), the brightness otherwise
     r.slide = mpeOn ? chanSlide[(size_t) ch] : 0.0f;
@@ -680,6 +707,7 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
         const float v = e.velocity;
         const float vel127 = 96.0f + s * (v * 127.0f - 96.0f);
         const float gate = (1.0f - s) + s * (0.35f + 0.85f * v);
+        const Touch touch (v, s);
 
         switch (e.type)
         {
@@ -699,6 +727,8 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
                 ev.midi = pitchOf (a, e.pitch);
                 ev.velocity = vel127;
                 ev.gate = gate;
+                ev.level = touch.level;
+                ev.treble = touch.treble;
                 ev.syllable = nextSyllable (a, offset);
                 push (a, ev);
                 r.midi = ev.midi;
@@ -749,6 +779,8 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
                     ev.midi = to;
                     ev.velocity = vel127;
                     ev.gate = gate;
+                ev.level = touch.level;
+                ev.treble = touch.treble;
                     ev.syllable = r.syllable;
                     push (a, ev);
                 }
@@ -761,6 +793,8 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
                     ev.midi = to;
                     ev.velocity = vel127;
                     ev.gate = gate;
+                ev.level = touch.level;
+                ev.treble = touch.treble;
                     ev.syllable = nextSyllable (a, offset);
                     ev.flag = true;
                     push (a, ev);
@@ -774,6 +808,12 @@ void ChoirEngine::emitAlloc (int offset, int newChannel, int newKey) noexcept
                     ev.from = r.midi;
                     ev.midi = to;
                     push (a, ev);
+                    AEv t; // the angel now sings that key, as hard as it was struck
+                    t.type = AEv::Touch;
+                    t.offset = offset;
+                    t.level = touch.level;
+                    t.treble = touch.treble;
+                    push (a, t);
                 }
                 r.midi = to;
                 r.pitch = e.pitch;
@@ -867,7 +907,7 @@ void ChoirEngine::readParams (int chunk) noexcept
     const float slideCoef = 1.0f - (float) std::exp (-chunk / (sr * 0.025));
 
     const double tuneOffset = ival (p.transpose) + val (p.fineTune) / 100.0 + 12.0 * std::log2 (val (p.a4) / 440.0);
-    const float glide = val (p.glide) / 1000.0f, vib = val (p.vibrato);
+    const float glide = val (p.glide) / 1000.0f, vib = val (p.vibrato), wheelVib = val (p.modVibrato);
     bool anySolo = false;
     for (auto& pa : p.angels)
         anySolo |= on (pa.solo);
@@ -887,7 +927,10 @@ void ChoirEngine::readParams (int chunk) noexcept
             const double lo = std::min (vowel, 0.2), hi = std::max (vowel, 0.88);
             vowel = clampv (vowel + r.slideSmoothed * slideAmt * 0.5, lo, hi);
         }
-        TtaTune t { vowel, val (pa.breath), val (pa.purity), val (pa.grace), glide, vib };
+        // the wheel deepens the vibrato the lyrics are sung with; speech has none of its own (see renderAngel)
+        const double wheel = wheelVib * r.wheel;
+        r.waveDepthTarget = mode == Mode::Speak ? wheel : 0.0;
+        TtaTune t { vowel, val (pa.breath), val (pa.purity), val (pa.grace), glide, vib + (mode == Mode::Sing ? wheel : 0.0) };
         if (! r.tuneValid || std::memcmp (&t, &r.tune, sizeof (t)) != 0)
         {
             r.tune = t;
@@ -1065,29 +1108,64 @@ void ChoirEngine::renderAngel (int a, int n) noexcept
         return;
     }
 
+    const auto started = juce::Time::getHighResolutionTicks();
     int pos = 0;
+    // up to a sample of the chunk, with the vibrato of the wheel on speech and the touch of the key
+    auto renderTo = [&] (int at) {
+        while (pos < at)
+        {
+            int m = at - pos;
+            if (r.waveDepth > 0.01 || r.waveDepthTarget > 0.01)
+            {
+                m = std::min (m, kVibratoStep);
+                r.waveDepth += (r.waveDepthTarget - r.waveDepth) * std::min (1.0, m / (sr * 0.03));
+                r.wavePhase += m * (5.4 + 0.17 * a) / sr;
+                r.wavePhase -= std::floor (r.wavePhase);
+                if (r.waveDepth <= 0.01)
+                    r.waveDepth = 0;
+                tta_angel_set_bend (ang, r.bendRatio * std::exp2 (r.waveDepth * std::sin (juce::MathConstants<double>::twoPi * r.wavePhase) / 1200.0));
+            }
+            tta_angel_render (ang, buf + pos, (size_t) m);
+            for (int i = pos; i < pos + m; ++i)
+            {
+                r.trebleState += trebleCoef * (buf[i] - r.trebleState);
+                buf[i] = (r.trebleState + (buf[i] - r.trebleState) * r.treble.next()) * r.touch.next();
+            }
+            pos += m;
+        }
+    };
+    auto setTouch = [&] (const AEv& e) {
+        r.touch.target = e.level;
+        r.treble.target = e.treble;
+        if (tta_angel_is_active (ang) == 0) // nothing sounds: no need to move there gradually
+        {
+            r.touch.reset (e.level);
+            r.treble.reset (e.treble);
+        }
+    };
     const int ne = nEvents[(size_t) a];
     for (int i = 0; i < ne; ++i)
     {
         const auto& e = events[(size_t) a][(size_t) i];
-        const int at = clampv (e.offset, pos, n);
-        if (at > pos)
-        {
-            tta_angel_render (ang, buf + pos, (size_t) (at - pos));
-            pos = at;
-        }
+        renderTo (clampv (e.offset, pos, n));
         switch (e.type)
         {
-            case AEv::On: tta_angel_note_on (ang, e.midi, e.velocity, e.gate, e.syllable, e.flag ? 1 : 0); break;
+            case AEv::On:
+                setTouch (e);
+                tta_angel_note_on (ang, e.midi, e.velocity, e.gate, e.syllable, e.flag ? 1 : 0);
+                break;
+            case AEv::Touch: setTouch (e); break;
             case AEv::Off: tta_angel_note_off (ang, e.midi, e.flag ? 1 : 0); break;
             case AEv::Retarget: tta_angel_retarget (ang, e.from, e.midi); break;
-            case AEv::Bend: tta_angel_set_bend (ang, e.value); break;
+            case AEv::Bend:
+                r.bendRatio = e.value;
+                tta_angel_set_bend (ang, e.value);
+                break;
             case AEv::Expr: tta_angel_set_expression (ang, e.press, e.bright, e.vib); break;
             case AEv::AllOff: tta_angel_all_off (ang, e.flag ? 1 : 0); break;
         }
     }
-    if (pos < n)
-        tta_angel_render (ang, buf + pos, (size_t) (n - pos));
+    renderTo (n);
 
     // the web app's channel strip
     for (int i = 0; i < n; ++i)
@@ -1100,15 +1178,29 @@ void ChoirEngine::renderAngel (int a, int n) noexcept
     for (auto* b : { &r.hp, &r.body, &r.deHarsh, &r.lp })
         b->sanitize();
 
+    if (std::abs (r.trebleState) < 1e-20f)
+        r.trebleState = 0;
+
     if (snapshotDue)
+    {
         tta_angel_telemetry (ang, &r.tele);
+        r.tele.out_rms *= r.touch.target;
+        r.tele.level_rms *= r.touch.target;
+    }
+    r.busy = secondsSince (started);
 }
 
 void ChoirEngine::processChunk (float* L, float* R, int n, const HostInfo& host, std::array<juce::AudioBuffer<float>*, kAngels>& aux,
                                 int auxOffset) noexcept
 {
     renderN = n;
+    const auto started = juce::Time::getHighResolutionTicks();
+    for (auto& r : rt)
+        r.busy = 0;
     pool.run (&ChoirEngine::renderJob, this, kAngels, on (p.multicore));
+    poolSeconds += secondsSince (started);
+    for (const auto& r : rt)
+        jobSeconds += r.busy;
 
     std::fill (L, L + n, 0.0f);
     std::fill (R, R + n, 0.0f);
@@ -1264,7 +1356,8 @@ void ChoirEngine::publishSnapshot() noexcept
     snap.mpeUpper = zones.memberCount (MpeZones::kUpper);
     snap.fun = (Experience) ival (p.experience) == Experience::Fun;
     snap.backingActive = festive.backingActive();
-    snap.cpu = cpuLoad;
+    snap.cpuCore = cpuLoad;
+    snap.cpu = cpuLoad / (float) std::max (1u, std::thread::hardware_concurrency());
     snap.compGr = master.compReductionDb();
     snap.internalRate = angels != nullptr ? angels->internalRate : 0;
     snapshot.store (snap);
@@ -1276,6 +1369,7 @@ void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer
 {
     const auto t0 = juce::Time::getHighResolutionTicks();
     const int total = out.getNumSamples();
+    poolSeconds = jobSeconds = 0;
     tuning.update();
     drainCommands();
 
@@ -1353,8 +1447,11 @@ void ChoirEngine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer
     for (int c = 2; c < out.getNumChannels(); ++c)
         out.clear (c, 0, total);
 
-    const double elapsed = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
-    const float load = (float) (elapsed / (total / sr));
-    cpuLoad += (load - cpuLoad) * 0.05f;
+    // the time spent computing on every core; waiting for another core to finish is not work
+    const double busy = std::max (0.0, secondsSince (t0) - poolSeconds) + jobSeconds;
+    if (total == 0)
+        return;
+    const float load = (float) (busy / (total / sr));
+    cpuLoad += (load - cpuLoad) * std::min (1.0f, (float) (total / (sr * 0.3)));
 }
 } // namespace tta

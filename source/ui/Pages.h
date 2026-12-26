@@ -33,18 +33,31 @@ private:
     juce::Rectangle<int> panelArea() const;
     Ui& ui;
     juce::TextEditor search;
-    juce::ComboBox category;
-    juce::ToggleButton favsOnly { "Favourites" };
-    juce::ListBox list;
+    /** The groups on the left: everything, favourites, last used, your own and the categories */
+    struct Groups : juce::ListBoxModel
+    {
+        explicit Groups (PresetBrowser& b) : browser (b) {}
+        PresetBrowser& browser;
+        std::vector<std::pair<juce::String, juce::String>> rows; // group and what it is called
+        int getNumRows() override { return (int) rows.size(); }
+        void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
+        void selectedRowsChanged (int row) override;
+    } groups { *this };
+    juce::ListBox groupList, list;
+    juce::TextButton random { "Random" }, renameBtn { "Rename..." };
     juce::TextButton close { "Close" }, del { "Delete" }, folder { "Open folder" }, importBtn { "Import..." }, exportBtn { "Export..." };
     std::vector<int> shown;
     std::unique_ptr<juce::FileChooser> chooser;
 
     void rebuild();
+    void updateButtons();
+    void askForName();
+    bool rebuilding = false;
     int getNumRows() override { return (int) shown.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    void selectedRowsChanged (int row) override;
     void returnKeyPressed (int row) override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override { rebuild(); }
 };

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Barbershop" category="Experimental" author="Matthew Tyas" comment="Auto harmony: a close three-part chord below your tune, dry and sharp on the beat.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="harmony" value="5"/>
+  <PARAM id="harmonyScale" value="4"/>
+  <PARAM id="reverbLevel" value="0"/>
+  <PARAM id="reverbMix" value="0.5"/>
+  <PARAM id="shimmer" value="0"/>
+  <PARAM id="ensemble" value="0"/>
+  <PARAM id="velSens" value="0.9"/>
+  <PARAM id="glide" value="40"/>
+  <PARAM id="brilliance" value="5500"/>
+  <PARAM id="vibrato" value="20"/>
+  <PARAM id="modVibrato" value="60"/>
+  <PARAM id="a1_female" value="0.1"/>
+  <PARAM id="a2_female" value="0.1"/>
+  <PARAM id="a3_female" value="0.1"/>
+  <PARAM id="a4_female" value="0.1"/>
+  <PARAM id="a1_child" value="0"/>
+  <PARAM id="a2_child" value="0"/>
+  <PARAM id="a3_child" value="0"/>
+  <PARAM id="a4_child" value="0"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Doo doo wah, doo wah&#10;Ba dah, ba dah, doo"/>
+</TuneTheAngelsPreset>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Unison Lead" category="Lead" author="Matthew Tyas" comment="All four angels on one note: a huge monophonic lead.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="alloc" value="5"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="modVibrato" value="60"/>
+  <PARAM id="a1_detune" value="-6"/>
+  <PARAM id="a2_detune" value="-2"/>
+  <PARAM id="a3_detune" value="3"/>
+  <PARAM id="a4_detune" value="7"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>
