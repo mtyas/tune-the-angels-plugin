@@ -178,9 +178,9 @@ Play a melody with one finger, and the other angels add the parts below it.
 ### Expression
 - **Bend range**: 0–24 semitones.
 - **Sung vibrato**: the natural vibrato depth.
-- **Wheel vibrato**: the extra vibrato the mod wheel adds.
+- **Wheel vibrato**: the extra vibrato the mod wheel adds, on vowels, lyrics and speech alike.
 - **Pressure**: how much channel or poly aftertouch and CC2 push more air and brightness.
-- **Velocity**: 0 means every note sounds the same. At 100%, velocity shapes both the effort and the loudness.
+- **Velocity**: how much a harder touch makes a note louder and brighter. At 0 every note sounds the same; at 70% a very soft note is about 20 dB below a hard one. A note played at velocity 96 always sounds the same, whatever this setting.
 
 ### MPE (ROLI Seaboard, Expressive E Osmose, LinnStrument, and other MPE controllers)
 An MPE controller plays each note on its own MIDI channel. Each angel then follows its own note's pitch bend, pressure and slide, so you can bend one singer while the others hold steady.
@@ -212,7 +212,8 @@ Tips:
 - **Brilliance**: smooths the voice's top end. The web app used 3770 Hz.
 - **Voice quality**:
   - *Classic* renders the voices at 30.5 kHz, exactly like the web app, and is the cheapest.
-  - *High* renders at the host's sample rate.
+  - *48 kHz* (the default) renders at 48 kHz whatever rate your song uses.
+  - *High* renders at the host's sample rate. In a 96 kHz song it takes twice the work of *48 kHz*.
 - **Multicore rendering**: renders the four angels in parallel. Leave it on unless your host already spreads plugins across cores and you see dropouts.
 
 ### MIDI learn
@@ -284,13 +285,13 @@ User presets are saved to `Documents/Tune the Angels/Presets`. A preset stores e
 - **A / B**: click **A** or **B** to switch between two complete sounds. Use *Copy A to B* in the **…** menu.
 - **Init** returns every setting and text to the defaults.
 - Every preset load can be undone.
-- MIDI **program change** 0–20 loads the factory presets in order.
+- MIDI **program change** 0–37 loads the factory presets in order.
 
 ## MIDI implementation
 
 | Message | Effect |
 |---|---|
-| Note on / off | Sing, speak or keyswitch. Velocity shapes effort and loudness. |
+| Note on / off | Sing, speak or keyswitch. Velocity shapes loudness and brightness. |
 | Pitch bend | ± bend range, per channel. With MPE: ± note bend range on member channels, plus the master channel's bend for the whole zone. |
 | RPN 0 pitch-bend sensitivity | With MPE, sets the zone's note or master bend range. |
 | RPN 6 MPE configuration | Sets the MPE zones. With MPE on *Auto*, switches MPE on. |
@@ -316,6 +317,7 @@ The plugin has one main stereo output and **four optional stereo direct outputs*
 ## Performance tips
 
 - **Classic** quality and **Multicore** on are the lightest settings.
+- The **CPU** figure in the header is the share of the whole computer the choir uses, all cores together. Rest the pointer on it to see the same work as a share of one core.
 - Silent angels go to sleep and cost almost nothing.
 - Hide the 3D stage, or switch it to 2D, on slow graphics hardware. The audio does not depend on it.
 - The reverb tail is up to about 14 s, and the plugin reports this to the host so that bounces are not cut short.

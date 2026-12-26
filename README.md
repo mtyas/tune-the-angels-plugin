@@ -59,7 +59,7 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
 - **Mix**: ensemble chorus, warmth and silk EQ, stereo width, a glue compressor and a safety limiter.
 - **Engine quality**:
   - *Classic* runs at 30.5 kHz, exactly like the web app, and is light on the CPU.
-  - *High* runs at the host rate.
+  - *48 kHz* is the default. *High* runs at the host rate.
   - Rendering is multicore.
 
 ### Stage
@@ -84,7 +84,7 @@ This plugin is the instrument version of the *Tune the Angels* web app. It keeps
 
 ### Workflow
 - **Presets**:
-  - 21 factory presets, with categories, favourites and search.
+  - 38 factory presets, with categories, favourites and search.
   - Save, import and export (`.ttapreset`, plain XML).
   - A/B comparison and Init. Program changes load factory presets.
 - **MIDI learn**: right-click any control, then move a knob on your controller.

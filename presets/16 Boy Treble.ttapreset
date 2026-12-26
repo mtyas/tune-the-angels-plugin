@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Boy Treble" category="Solo" author="Matthew Tyas" comment="A single child, straight tone, high in the vault.">
+  <PARAM id="masterVol" value="1.15"/>
+  <PARAM id="mode" value="1"/>
+  <PARAM id="alloc" value="3"/>
+  <PARAM id="reverbLevel" value="8"/>
+  <PARAM id="vibrato" value="4"/>
+  <PARAM id="modVibrato" value="35"/>
+  <PARAM id="velSens" value="0.8"/>
+  <PARAM id="a4_pan" value="0"/>
+  <PARAM id="a4_child" value="0.95"/>
+  <PARAM id="a4_female" value="0.45"/>
+  <PARAM id="a4_breath" value="0.62"/>
+  <PARAM id="a4_purity" value="0.8"/>
+  <PARAM id="a1_on" value="0"/>
+  <PARAM id="a2_on" value="0"/>
+  <PARAM id="a3_on" value="0"/>
+  <PARAM id="a4_on" value="1"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Pie Je-su Do-mi-ne&#10;do-na e-is re-qui-em" lang="5"/>
+</TuneTheAngelsPreset>

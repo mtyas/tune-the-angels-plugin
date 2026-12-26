@@ -88,6 +88,73 @@ Stats render (TuneTheAngelsProcessor& p, double seconds, juce::MidiBuffer first 
     return s;
 }
 
+/** One held note, dry: its level in dB, and how far its pitch swings, in cents. */
+struct Held
+{
+    double level = 0, vibrato = 0;
+};
+
+Held holdNote (TuneTheAngelsProcessor& p, int velocity, int wheel)
+{
+    constexpr int key = 55;
+    const double period = kRate / 195.998;
+    juce::MidiBuffer m;
+    m.addEvent (juce::MidiMessage::controllerEvent (1, 121, 0), 0); // no bend left over from before
+    m.addEvent (juce::MidiMessage::controllerEvent (1, 1, wheel), 1);
+    m.addEvent (juce::MidiMessage::noteOn (1, key, (juce::uint8) velocity), 2);
+    std::vector<float> x;
+    juce::AudioBuffer<float> buf (2, kBlock);
+    const auto blocks = (int) (2.2 * kRate / kBlock);
+    for (int b = 0; b < blocks; ++b)
+    {
+        buf.clear();
+        p.processBlock (buf, m);
+        m.clear();
+        x.insert (x.end(), buf.getReadPointer (0), buf.getReadPointer (0) + kBlock);
+    }
+    m.addEvent (juce::MidiMessage::controllerEvent (1, 1, 0), 0);
+    m.addEvent (juce::MidiMessage::allNotesOff (1), 1);
+    render (p, 1.5, m);
+
+    Held h;
+    const auto from = (size_t) kRate;
+    double sum = 0;
+    for (size_t i = from; i < x.size(); ++i)
+        sum += (double) x[i] * x[i];
+    h.level = 10.0 * std::log10 (sum / (double) (x.size() - from) + 1e-20);
+
+    // the lag at which the sound repeats, every 10 ms
+    constexpr int window = 1200;
+    std::vector<double> cents;
+    for (size_t at = from; at + window + (size_t) (period * 1.3) < x.size(); at += 480)
+    {
+        const int lo = (int) (period * 0.85), hi = (int) (period * 1.18);
+        std::vector<double> c ((size_t) (hi - lo + 1));
+        for (int lag = lo; lag <= hi; ++lag)
+        {
+            double xy = 0, yy = 1e-20;
+            for (size_t i = at; i < at + window; ++i)
+            {
+                xy += (double) x[i] * x[i + (size_t) lag];
+                yy += (double) x[i + (size_t) lag] * x[i + (size_t) lag];
+            }
+            c[(size_t) (lag - lo)] = xy / std::sqrt (yy);
+        }
+        const auto k = (size_t) (std::max_element (c.begin(), c.end()) - c.begin());
+        if (k == 0 || k + 1 == c.size())
+            continue;
+        const double d = 0.5 * (c[k - 1] - c[k + 1]) / (c[k - 1] - 2 * c[k] + c[k + 1]);
+        cents.push_back (1200.0 * std::log2 (((double) lo + (double) k + d) / period));
+    }
+    double mean = 0, var = 0;
+    for (double c : cents)
+        mean += c / (double) cents.size();
+    for (double c : cents)
+        var += (c - mean) * (c - mean) / (double) cents.size();
+    h.vibrato = std::sqrt (2.0 * var);
+    return h;
+}
+
 juce::MidiBuffer chord (std::initializer_list<int> keys, bool on = true, int channel = 1)
 {
     juce::MidiBuffer m;
@@ -912,6 +979,35 @@ static void runTests (const juce::String& part)
             }
             CHECK (finite);
             CHECK (peak > 0.005f);
+        }
+
+        std::printf ("velocity and the mod wheel\n");
+        {
+            p.releaseResources();
+            p.setRateAndBufferSizeDetails (kRate, kBlock);
+            p.prepareToPlay (kRate, kBlock);
+            onMessageThread ([&] { p.presets.initialise(); });
+            for (auto* id : { "reverbMix", "shimmer", "ensemble", "alloc" })
+                setParam (p, id, 0.0f);
+            for (int mode = 0; mode < 3; ++mode)
+            {
+                setParam (p, "mode", (float) mode);
+                render (p, 0.5);
+                const auto soft = holdNote (p, 20, 0), normal = holdNote (p, 96, 0), hard = holdNote (p, 127, 0), wheel = holdNote (p, 96, 127);
+                std::printf ("   mode %d: velocity 20 %.1f dB, 96 %.1f dB, 127 %.1f dB; vibrato %.0f c, with the wheel %.0f c\n", mode, soft.level, normal.level, hard.level, normal.vibrato, wheel.vibrato);
+                if (mode == 2)
+                    continue; // each note says another line: they can't be compared
+                CHECK (normal.level > soft.level + 8);
+                CHECK (hard.level > normal.level + 0.8);
+                CHECK (wheel.vibrato > normal.vibrato + 25);
+            }
+            setParam (p, "velSens", 0.0f);
+            setParam (p, "mode", 0.0f);
+            render (p, 0.5);
+            const auto soft = holdNote (p, 20, 0), hard = holdNote (p, 127, 0);
+            std::printf ("   without sensitivity: %.1f and %.1f dB\n", soft.level, hard.level);
+            CHECK (std::abs (soft.level - hard.level) < 1.0);
+            onMessageThread ([&] { p.presets.initialise(); });
         }
 
         std::printf ("direct outputs enabled: the main mix still carries the choir\n");

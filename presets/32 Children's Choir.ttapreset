@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Children&#x27;s Choir" category="Experimental" author="Matthew Tyas" comment="Four children, light and straight.">
+  <PARAM id="masterVol" value="1.15"/>
+  <PARAM id="mode" value="1"/>
+  <PARAM id="reverbLevel" value="4"/>
+  <PARAM id="vibrato" value="12"/>
+  <PARAM id="modVibrato" value="35"/>
+  <PARAM id="velSens" value="0.75"/>
+  <PARAM id="a1_child" value="0.8"/>
+  <PARAM id="a2_child" value="0.9"/>
+  <PARAM id="a3_child" value="0.95"/>
+  <PARAM id="a4_child" value="1"/>
+  <PARAM id="a1_female" value="0.4"/>
+  <PARAM id="a2_female" value="0.5"/>
+  <PARAM id="a3_female" value="0.6"/>
+  <PARAM id="a4_female" value="0.6"/>
+  <PARAM id="quality" value="2"/>
+</TuneTheAngelsPreset>

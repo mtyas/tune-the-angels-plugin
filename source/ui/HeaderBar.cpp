@@ -293,7 +293,10 @@ void HeaderBar::refresh()
     undoBtn.setEnabled (ui.proc.undo.canUndo());
     redoBtn.setEnabled (ui.proc.undo.canRedo());
     const auto rate = ui.snap.internalRate;
-    cpu.setText ("CPU " + juce::String (juce::roundToInt (ui.snap.cpu * 100.0f)) + "%   " + (rate > 0 ? juce::String (rate / 1000.0, 1) + " kHz voice" : juce::String()),
+    const float share = ui.snap.cpu * 100.0f;
+    cpu.setTooltip ("How much of this computer the choir uses, all cores together. That is " + juce::String (juce::roundToInt (ui.snap.cpuCore * 100.0f))
+                    + "% of a single core." + (ui.proc.apvts.getRawParameterValue (pid::multicore)->load() > 0.5f ? " The four angels share it between several cores." : ""));
+    cpu.setText ("CPU " + juce::String (share, share < 9.95f ? 1 : 0) + "%   " + (rate > 0 ? juce::String (rate / 1000.0, 1) + " kHz voice" : juce::String()),
                  juce::dontSendNotification);
 }
 

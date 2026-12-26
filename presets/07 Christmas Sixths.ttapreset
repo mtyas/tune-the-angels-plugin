@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TuneTheAngelsPreset name="Christmas Sixths" category="Choir" author="Matthew Tyas" comment="Auto harmony in sixths under your melody, warm and close.">
+  <PARAM id="mode" value="1"/>
+  <PARAM id="harmony" value="3"/>
+  <PARAM id="reverbLevel" value="4"/>
+  <PARAM id="warmth" value="2"/>
+  <PARAM id="velSens" value="0.75"/>
+  <PARAM id="modVibrato" value="45"/>
+  <PARAM id="quality" value="2"/>
+  <TEXT lyrics="Oh come, all ye faith-ful&#10;joy-ful and tri-um-phant"/>
+</TuneTheAngelsPreset>
